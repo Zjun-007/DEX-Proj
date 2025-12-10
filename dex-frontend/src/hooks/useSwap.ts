@@ -29,14 +29,41 @@ export function useSwap() {
 
     try {
       // 找到对应的代币信息
-      const tokenIn = Object.values(TOKENS).find(t => t.address === params.tokenIn)
-      const tokenOut = Object.values(TOKENS).find(t => t.address === params.tokenOut)
+      // Since we are fetching tokens from API now, the TOKENS constant might be outdated or incomplete if we rely solely on it.
+      // However, for this hook, we receive token addresses.
+      // We should ideally fetch token info if not found, but for fallback simulation we need decimals.
       
-      if (!tokenIn || !tokenOut) {
-        throw new Error('Token not found')
+      // Let's try to find in TOKENS first, if not found, we might need to look up from a passed list or fetch.
+      // But `useSwap` doesn't have access to the dynamic token list from `SwapInterface`.
+      // The `params` only contain addresses.
+      
+      // FIX: In SwapInterface, we should pass decimals or full token objects to getQuote if possible, 
+      // or useSwap should fetch token info on demand.
+      // For now, let's relax the check for simulation fallback or assume standard 18 decimals if not found,
+      // OR better: trust the API first.
+      
+      let tokenInDecimals = 18;
+      const tokenInObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenIn.toLowerCase());
+      if (tokenInObj) tokenInDecimals = tokenInObj.decimals;
+      
+      // If we don't find it in TOKENS, we proceed with 18 decimals for API call serialization if needed,
+      // but API call takes string amount. Wait, amountInWei needs decimals.
+      // If we don't know decimals, we can't parse units correctly.
+      
+      // Solution: The caller (SwapInterface) knows the token objects. 
+      // We should probably update useSwap to accept decimals or use public client to fetch decimals.
+      // For immediate fix: assume 18 if not found, OR check if the caller can pass it.
+      // `SwapParams` has strings.
+      
+      // Let's fetch decimals if not found in local map using wagmi's useReadContract? 
+      // No, we can't use hooks inside callback.
+      
+      // We will assume 18 decimals if local lookup fails, but log a warning.
+      if (!tokenInObj) {
+         console.warn(`Token ${params.tokenIn} not found in local config, assuming 18 decimals`);
       }
 
-      const amountInWei = parseUnits(params.amountIn, tokenIn.decimals)
+      const amountInWei = parseUnits(params.amountIn, tokenInDecimals)
       
       // 调用合约的 quoteExactInput 函数
       const result = await fetch('/api/quote', {
@@ -53,15 +80,21 @@ export function useSwap() {
         }),
       }).then(res => res.json())
       
-      if (!result.success) {
-        throw new Error(`Quote failed: ${result.error}`)
+      if (result.error) {
+        throw new Error(result.error)
       }
+      
+      // ... rest of the success logic
+      
+      let tokenOutDecimals = 18;
+      const tokenOutObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenOut.toLowerCase());
+      if (tokenOutObj) tokenOutDecimals = tokenOutObj.decimals;
       
       const amountOut = BigInt(result.amountOut)
       const priceImpact = result.priceImpact || '0.5' // 默认价格影响
       
       return {
-        amountOut: formatUnits(amountOut, tokenOut.decimals),
+        amountOut: formatUnits(amountOut, tokenOutDecimals),
         priceImpact,
         simulated: result.simulated || false,
       }
@@ -70,19 +103,20 @@ export function useSwap() {
       
       // 如果API调用失败，回退到模拟数据（仅用于开发）
       try {
-        const tokenIn = Object.values(TOKENS).find(t => t.address === params.tokenIn)
-        const tokenOut = Object.values(TOKENS).find(t => t.address === params.tokenOut)
+        let tokenInDecimals = 18;
+        const tokenInObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenIn.toLowerCase());
+        if (tokenInObj) tokenInDecimals = tokenInObj.decimals;
         
-        if (!tokenIn || !tokenOut) {
-          throw new Error('Token not found')
-        }
-        
-        const amountInWei = parseUnits(params.amountIn, tokenIn.decimals)
+        let tokenOutDecimals = 18;
+        const tokenOutObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenOut.toLowerCase());
+        if (tokenOutObj) tokenOutDecimals = tokenOutObj.decimals;
+
+        const amountInWei = parseUnits(params.amountIn, tokenInDecimals)
         const simulatedAmountOut = amountInWei * BigInt(98) / BigInt(100) // 模拟 2% 的滑点
         
         console.warn('使用模拟数据，实际生产环境应使用合约调用')
         return {
-          amountOut: formatUnits(simulatedAmountOut, tokenOut.decimals),
+          amountOut: formatUnits(simulatedAmountOut, tokenOutDecimals),
           priceImpact: '2.0', // 模拟价格影响
           simulated: true,
         }

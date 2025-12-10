@@ -4,7 +4,6 @@ import "./globals.css";
 import "@rainbow-me/rainbowkit/styles.css";
 import Header from "@/components/layout/Header";
 import { Web3Provider } from "@/components/providers/Web3Provider";
-import { ThemeProvider } from "@/components/providers/ThemeProvider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -31,17 +30,12 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-background text-foreground min-h-screen font-sans`}
       >
-        <ThemeProvider
-          defaultTheme="system"
-          storageKey="dex-ui-theme"
-        >
-          <Web3Provider>
+        <Web3Provider>
+          <div className="flex flex-col min-h-screen bg-gradient-to-b from-blue-100 to-gray-100">
             <Header />
-            <main className="container mx-auto px-4 py-8">
-              {children}
-            </main>
-          </Web3Provider>
-        </ThemeProvider>
+            <main className="container mx-auto px-4 py-8">{children}</main>
+          </div>
+        </Web3Provider>
       </body>
     </html>
   );

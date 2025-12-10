@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { useAccount, useBalance, useWriteContract, useWaitForTransactionReceipt } from 'wagmi'
+import { useSearchParams } from 'next/navigation'
+import { useAccount, useBalance, useWriteContract, useWaitForTransactionReceipt, useReadContracts } from 'wagmi'
 import { parseUnits } from 'viem'
 import { ChevronDown, Clock, CheckCircle } from 'lucide-react'
 import { TOKENS, CONTRACTS } from '@/lib/constants'
@@ -17,8 +18,68 @@ type Token = {
 
 export default function AddLiquidity() {
   const { address, isConnected } = useAccount()
+  const searchParams = useSearchParams()
+  
   const [token0, setToken0] = useState<Token>(TOKENS.MNTokenA)
   const [token1, setToken1] = useState<Token>(TOKENS.MNTokenB)
+
+  // 处理 URL 参数
+  const paramToken0 = searchParams.get('token0') as `0x${string}`
+  const paramToken1 = searchParams.get('token1') as `0x${string}`
+
+  const { data: token0Data } = useReadContracts({
+    contracts: paramToken0 ? [
+      { address: paramToken0, abi: ERC20_ABI, functionName: 'symbol' },
+      { address: paramToken0, abi: ERC20_ABI, functionName: 'name' },
+      { address: paramToken0, abi: ERC20_ABI, functionName: 'decimals' },
+    ] : [],
+    query: { enabled: !!paramToken0 }
+  })
+
+  const { data: token1Data } = useReadContracts({
+    contracts: paramToken1 ? [
+      { address: paramToken1, abi: ERC20_ABI, functionName: 'symbol' },
+      { address: paramToken1, abi: ERC20_ABI, functionName: 'name' },
+      { address: paramToken1, abi: ERC20_ABI, functionName: 'decimals' },
+    ] : [],
+    query: { enabled: !!paramToken1 }
+  })
+
+  useEffect(() => {
+    if (paramToken0 && token0Data) {
+      const [symbol, name, decimals] = token0Data
+      if (symbol.status === 'success' && name.status === 'success' && decimals.status === 'success') {
+        setToken0({
+          address: paramToken0,
+          symbol: symbol.result as string,
+          name: name.result as string,
+          decimals: Number(decimals.result),
+        })
+      } else {
+         // Fallback or check if it's ETH/WETH
+         const known = Object.values(TOKENS).find(t => t.address.toLowerCase() === paramToken0.toLowerCase())
+         if (known) setToken0(known)
+      }
+    }
+  }, [paramToken0, token0Data])
+
+  useEffect(() => {
+    if (paramToken1 && token1Data) {
+      const [symbol, name, decimals] = token1Data
+      if (symbol.status === 'success' && name.status === 'success' && decimals.status === 'success') {
+        setToken1({
+          address: paramToken1,
+          symbol: symbol.result as string,
+          name: name.result as string,
+          decimals: Number(decimals.result),
+        })
+      } else {
+         const known = Object.values(TOKENS).find(t => t.address.toLowerCase() === paramToken1.toLowerCase())
+         if (known) setToken1(known)
+      }
+    }
+  }, [paramToken1, token1Data])
+
   const [amount0, setAmount0] = useState('')
   const [amount1, setAmount1] = useState('')
   const [fee, setFee] = useState(3000) // 默认费率 0.3%

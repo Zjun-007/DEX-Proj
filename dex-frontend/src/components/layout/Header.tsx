@@ -11,21 +11,20 @@ const navigation = [
   { name: '交换', href: '/' },
   { name: '流动性池', href: '/pools' },
   { name: '头寸', href: '/positions' },
+  { name: '发射', href: '/release' },
 ]
 
 export default function Header() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   return (
-    <header className="bg-background border-b border-border shadow-sm">
-      <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 justify-between items-center">
-          {/* Logo */}
+    <>
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-border shadow-sm bg-background/80 backdrop-blur-sm">
+        <nav className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 justify-between items-center">
+            {/* Logo */}
           <div className="flex items-center">
             <Link href="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">MN</span>
-              </div>
               <span className="text-xl font-bold text-foreground">MetaNodeSwap</span>
             </Link>
           </div>
@@ -45,8 +44,7 @@ export default function Header() {
 
           {/* Connect Wallet Button and Theme Toggle */}
           <div className="flex items-center space-x-4">
-            {/* Theme Toggle */}
-            <ThemeToggle />
+            {/* <ThemeToggle /> */}
             
             <div className="hidden md:block">
               <ConnectButton.Custom>
@@ -190,6 +188,9 @@ export default function Header() {
           </div>
         </div>
       </nav>
-    </header>
+      </header>
+      {/* Spacer to prevent content from hiding behind fixed header */}
+      <div className="h-16" />
+    </>
   )
 } 

@@ -98,11 +98,11 @@ export const usePools = () => {
           
           let tvl = '$0'
           let volume24h = '$0'
-          let token0Balance = '0'
-          let token1Balance = '0'
+          const token0Balance = '0'
+          const token1Balance = '0'
           let tvlUSD = 0
           let volumeUSD = 0
-          let feesUSD = 0
+          const feesUSD = 0
 
           // if (realData) {
           //   // 使用真实的链上数据

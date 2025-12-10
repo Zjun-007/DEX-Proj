@@ -11,7 +11,7 @@ export default function Home() {
             MetaNodeSwap
           </h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            安全、快速、去中心化的代币交换平台。在 Sepolia 测试网络上体验最新的 DeFi 技术。
+            Secure, Fast, Decentralized Token Swapping on Sepolia.
           </p>
         </div>
         
@@ -20,8 +20,8 @@ export default function Home() {
         </NetworkChecker>
         
         <div className="mt-8 text-center text-sm text-muted-foreground">
-          <p>连接您的钱包开始交易</p>
-          <p className="mt-1">支持的网络: Sepolia 测试网</p>
+          <p>Connect your wallet to start trading</p>
+          <p className="mt-1">Supported Network: Sepolia Testnet</p>
         </div>
       </div>
       

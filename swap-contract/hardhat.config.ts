@@ -17,16 +17,16 @@ const config: HardhatUserConfig = {
   networks: {
     hardhat: {
     },
-    sepolia: {
-      url: "",
-      accounts: [""], // 替换为你的钱包私钥
-    },
+    // sepolia: {
+    //   url: "",
+    //   accounts: [""], // 替换为你的钱包私钥
+    // },
   },
-  etherscan: {
-    apiKey: {
-      sepolia: "",
-    },
-  },
+  // etherscan: {
+  //   apiKey: {
+  //     sepolia: "",
+  //   },
+  // },
 };
 
 module.exports = {

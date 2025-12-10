@@ -32,7 +32,7 @@ export function WalletGuide() {
       <div className="space-y-3 text-sm text-gray-600">
         <div>
           <p className="font-medium mb-1">1. 连接钱包</p>
-          <p>点击右上角"连接钱包"按钮，支持 MetaMask、WalletConnect 等钱包。</p>
+          <p>点击右上角&quot;连接钱包&quot;按钮，支持 MetaMask、WalletConnect 等钱包。</p>
         </div>
         
         <div>

@@ -46,7 +46,7 @@ export const TOKENS = {
 export const NETWORK_CONFIG = {
   chainId: 11155111, // Sepolia
   name: 'Sepolia',
-  rpcUrl: 'https://rpc.sepolia.org',
+  rpcUrl: 'https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33',
   blockExplorer: 'https://sepolia.etherscan.io',
 } as const
 
