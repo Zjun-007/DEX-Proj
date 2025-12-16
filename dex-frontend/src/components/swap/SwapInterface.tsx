@@ -27,6 +27,7 @@ export default function SwapInterface() {
   const [needsApproval, setNeedsApproval] = useState(false)
   const [isQuoting, setIsQuoting] = useState(false)
   const [isSimulated, setIsSimulated] = useState(false)
+  const [quoteError, setQuoteError] = useState<string | null>(null)
 
   // 使用自定义交换 hooks
   const {
@@ -85,10 +86,12 @@ export default function SwapInterface() {
   const updateQuote = useCallback(async () => {
     if (!fromAmount || parseFloat(fromAmount) === 0) {
       setToAmount('')
+      setQuoteError(null)
       return
     }
 
     setIsQuoting(true)
+    setQuoteError(null)
     try {
       const quote = await getQuote({
         tokenIn: fromToken.address,
@@ -100,21 +103,27 @@ export default function SwapInterface() {
       if (quote) {
         setToAmount(quote.amountOut)
         setIsSimulated(quote.simulated || false)
+        setQuoteError(null)
       } else {
         setToAmount('')
+        setQuoteError(null)
       }
     } catch (error) {
       console.error('Quote failed:', error)
       setToAmount('')
+      // 提取错误消息
+      const errorMessage = error instanceof Error ? error.message : '获取报价失败'
+      setQuoteError(errorMessage)
     } finally {
       setIsQuoting(false)
     }
-  }, [fromAmount, fromToken.address, toToken.address, slippage])
+  }, [fromAmount, fromToken.address, toToken.address, slippage, getQuote])
 
   // 当输入参数变化时获取报价 - 修复无限循环
   useEffect(() => {
     if (!fromAmount || parseFloat(fromAmount) === 0) {
       setToAmount('')
+      setQuoteError(null)
       return
     }
     
@@ -122,7 +131,7 @@ export default function SwapInterface() {
       updateQuote()
     }, 500) // 防抖 500ms
     return () => clearTimeout(timer)
-  }, [fromAmount, fromToken.address, toToken.address, slippage]) // 直接使用基础依赖项
+  }, [fromAmount, fromToken.address, toToken.address, slippage, updateQuote]) // 直接使用基础依赖项
 
   const handleFromAmountChange = (value: string) => {
     const parsed = parseInputAmount(value)
@@ -134,6 +143,7 @@ export default function SwapInterface() {
     setToToken(fromToken)
     setFromAmount(toAmount)
     setToAmount(fromAmount)
+    setQuoteError(null) // 交换代币时清除错误
   }
 
   const handleApprove = async () => {
@@ -371,6 +381,10 @@ export default function SwapInterface() {
                   <Clock className="w-4 h-4 animate-spin mr-2 text-muted-foreground" />
                   <span className="text-muted-foreground">获取报价中...</span>
                 </div>
+              ) : quoteError ? (
+                <div className="text-sm text-red-600 dark:text-red-400">
+                  {quoteError}
+                </div>
               ) : (
                 toAmount || '0'
               )}
@@ -381,11 +395,16 @@ export default function SwapInterface() {
               label="选择代币"
             />
           </div>
-          {isSimulated && (
+          {quoteError && (
+            <div className="mt-2 text-xs text-red-600 dark:text-red-400">
+              ⚠️ {quoteError}
+            </div>
+          )}
+          {/* {isSimulated && (
             <div className="mt-2 text-xs text-yellow-600 dark:text-yellow-400">
               ⚠️ 模拟报价，实际价格可能有差异
             </div>
-          )}
+          )} */}
         </div>
 
         {/* Action Button */}

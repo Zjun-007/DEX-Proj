@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { useAccount } from "wagmi";
+import { useRouter } from "next/navigation";
 import { formatNumber } from "@/lib/utils";
 import { NetworkChecker } from "@/components/NetworkChecker";
-import { CreatePoolModal } from "@/components/pools/CreatePoolModal";
 import {
   Loader2,
   Droplets,
@@ -40,15 +40,12 @@ interface PoolData {
   token1Balance: string;
 }
 
-import { useRouter } from "next/navigation";
-
 export default function PoolsPage() {
   const { isConnected } = useAccount();
   const router = useRouter();
   const [pools, setPools] = useState<PoolData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const [totalStats, setTotalStats] = useState({
     totalPools: 0,
     totalTVL: 0,
@@ -105,7 +102,7 @@ export default function PoolsPage() {
           <div className="flex items-center space-x-2">
             {/* Top right actions if needed, like settings or wallet */}
             <button
-              onClick={() => setShowCreateModal(true)}
+              onClick={() => router.push('/liquidity')}
               className="px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
             >
               Add Pool
@@ -156,7 +153,7 @@ export default function PoolsPage() {
                 Be the first to provide liquidity!
               </p>
               <button
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => router.push('/liquidity')}
                 className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-lg transition-colors inline-flex items-center gap-2 shadow-sm"
               >
                 <Plus className="h-4 w-4" />
@@ -263,12 +260,6 @@ export default function PoolsPage() {
             </div>
           )}
         </div>
-
-        {/* Create Pool Modal */}
-        <CreatePoolModal
-          isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-        />
       </NetworkChecker>
     </div>
   );

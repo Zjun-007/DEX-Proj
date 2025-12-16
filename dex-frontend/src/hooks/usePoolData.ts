@@ -33,18 +33,33 @@ export const usePoolData = (poolAddress: string, token0: string, token1: string)
   const token0Info = getTokenInfo(token0)
   const token1Info = getTokenInfo(token1)
 
+  // 检查是否是原生 ETH，如果是则使用 WETH 地址
+  const ETH_SPECIAL_ADDRESS = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'
+  const getActualTokenAddress = (address: string, tokenInfo: any): string => {
+    if (address.toLowerCase() === ETH_SPECIAL_ADDRESS.toLowerCase()) {
+      // 如果是原生 ETH，使用 WETH 地址
+      return ('wrappedAddress' in tokenInfo && tokenInfo.wrappedAddress)
+        ? tokenInfo.wrappedAddress
+        : TOKENS.ETH.wrappedAddress
+    }
+    return address
+  }
+
+  const actualToken0 = getActualTokenAddress(token0, token0Info)
+  const actualToken1 = getActualTokenAddress(token1, token1Info)
+
   // 设置合约调用
   const contracts = poolAddress && token0 && token1 ? [
-    // 获取 token0 在池子中的余额
+    // 获取 token0 在池子中的余额（使用实际地址，可能是 WETH）
     {
-      address: token0 as `0x${string}`,
+      address: actualToken0 as `0x${string}`,
       abi: contractConfig.erc20.abi,
       functionName: 'balanceOf',
       args: [poolAddress as `0x${string}`],
     },
-    // 获取 token1 在池子中的余额
+    // 获取 token1 在池子中的余额（使用实际地址，可能是 WETH）
     {
-      address: token1 as `0x${string}`,
+      address: actualToken1 as `0x${string}`,
       abi: contractConfig.erc20.abi,
       functionName: 'balanceOf',
       args: [poolAddress as `0x${string}`],
@@ -159,18 +174,27 @@ export const useMultiplePoolsData = (pools: Array<{ pool: string; token0: string
   // 创建稳定的pools标识符，避免数组引用变化导致的重新渲染
   const poolsKey = JSON.stringify(pools.map(p => `${p.pool}-${p.token0}-${p.token1}`).sort())
 
+  // 检查是否是原生 ETH，如果是则使用 WETH 地址
+  const ETH_SPECIAL_ADDRESS = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE'
+  const getActualTokenAddress = (address: string): string => {
+    if (address.toLowerCase() === ETH_SPECIAL_ADDRESS.toLowerCase()) {
+      return TOKENS.ETH.wrappedAddress
+    }
+    return address
+  }
+
   // 为所有池子构建合约调用
   const contracts = pools.flatMap(({ pool, token0, token1 }) => [
-    // Token0 余额
+    // Token0 余额（使用实际地址，可能是 WETH）
     {
-      address: token0 as `0x${string}`,
+      address: getActualTokenAddress(token0) as `0x${string}`,
       abi: contractConfig.erc20.abi,
       functionName: 'balanceOf',
       args: [pool as `0x${string}`],
     },
-    // Token1 余额
+    // Token1 余额（使用实际地址，可能是 WETH）
     {
-      address: token1 as `0x${string}`,
+      address: getActualTokenAddress(token1) as `0x${string}`,
       abi: contractConfig.erc20.abi,
       functionName: 'balanceOf',
       args: [pool as `0x${string}`],

@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense } from 'react'
-import AddLiquidity from '@/components/pools/AddLiquidity'
+import LiquidityManager from '@/components/pools/LiquidityManager'
 
 export default function LiquidityPage() {
   return (
@@ -10,7 +10,7 @@ export default function LiquidityPage() {
       
       <div className="flex justify-center">
         <Suspense fallback={<div className="text-center">加载中...</div>}>
-          <AddLiquidity />
+          <LiquidityManager />
         </Suspense>
       </div>
     </div>

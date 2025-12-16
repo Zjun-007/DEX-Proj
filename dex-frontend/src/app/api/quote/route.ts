@@ -44,6 +44,9 @@ async function findBestPool(tokenIn: string, tokenOut: string) {
       return null;
   }
 
+  console.log("pools:::", pools);
+  
+
   if (!pools || pools.length === 0) {
     return null;
   }
@@ -74,7 +77,7 @@ export async function POST(request: NextRequest) {
        console.log(`No pool found for ${tokenIn} <-> ${tokenOut}`);
        // Try fetching ALL pools to see what's available (for debugging purposes only)
        // Or return a helpful error
-       return NextResponse.json({ error: `No pool found for pair ${tokenIn}-${tokenOut}` }, { status: 404 });
+       return NextResponse.json({ error: `No pool found for pair ${tokenIn}-${tokenOut}`, msg: '未找到交易对' }, { status: 404 });
     }
 
     // 2. Call Quote
@@ -106,7 +109,7 @@ export async function POST(request: NextRequest) {
     const feePips = BigInt(pool.fee); // e.g. 3000 for 0.3%
     
     if (liquidity === 0n || sqrtPriceX96 === 0n) {
-        return NextResponse.json({ error: 'Pool has no liquidity' }, { status: 400 });
+        return NextResponse.json({ error: 'Pool has no liquidity', msg: '池子没有足够的流动性' }, { status: 400 });
     }
 
     const amountInBigInt = BigInt(amountIn);
@@ -139,7 +142,7 @@ export async function POST(request: NextRequest) {
 
     // Check if price is zero (uninitialized pool)
     if (currentSqrtPriceX96 === 0n) {
-         return NextResponse.json({ error: 'Pool price is zero' }, { status: 400 });
+         return NextResponse.json({ error: 'Pool price is zero', msg: '池子价格为0' }, { status: 400 });
     }
 
     if (isToken0) {
@@ -197,6 +200,6 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     console.error('API Error:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ error: 'Internal Server Error', msg: '内部服务器错误' }, { status: 500 });
   }
 }

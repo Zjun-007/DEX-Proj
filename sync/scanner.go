@@ -291,7 +291,12 @@ func (s *Scanner) handleSwap(vLog types.Log) {
 	// blockTimestamp: we need to fetch block time. For speed, maybe skip or cache?
 	// For now use current time or fetch block. fetching block is slower.
 	// Let's assume fetching block is OK.
-	header, _ := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	header, err := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	if err != nil || header == nil {
+		log.Printf("Error fetching block header for block %d: %v, using current time", vLog.BlockNumber, err)
+		// Use current time as fallback
+		header = &types.Header{Time: uint64(time.Now().Unix())}
+	}
 	ts := time.Unix(int64(header.Time), 0)
 
 	_, err = s.DB.Exec(`
@@ -331,10 +336,15 @@ func (s *Scanner) handleMint(vLog types.Log) {
 	amount0 := new(big.Int).SetBytes(vLog.Data[64:96])
 	amount1 := new(big.Int).SetBytes(vLog.Data[96:128])
 
-	header, _ := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	header, err := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	if err != nil || header == nil {
+		log.Printf("Error fetching block header for block %d: %v, using current time", vLog.BlockNumber, err)
+		// Use current time as fallback
+		header = &types.Header{Time: uint64(time.Now().Unix())}
+	}
 	ts := time.Unix(int64(header.Time), 0)
 
-	_, err := s.DB.Exec(`
+	_, err = s.DB.Exec(`
 		INSERT INTO liquidity_events (
 			transaction_hash, log_index, pool_address, type, owner, 
 			amount, amount0, amount1, block_number, block_timestamp
@@ -362,10 +372,15 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 	amount0 := new(big.Int).SetBytes(vLog.Data[32:64])
 	amount1 := new(big.Int).SetBytes(vLog.Data[64:96])
 
-	header, _ := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	header, err := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
+	if err != nil || header == nil {
+		log.Printf("Error fetching block header for block %d: %v, using current time", vLog.BlockNumber, err)
+		// Use current time as fallback
+		header = &types.Header{Time: uint64(time.Now().Unix())}
+	}
 	ts := time.Unix(int64(header.Time), 0)
 
-	_, err := s.DB.Exec(`
+	_, err = s.DB.Exec(`
 		INSERT INTO liquidity_events (
 			transaction_hash, log_index, pool_address, type, owner, 
 			amount, amount0, amount1, block_number, block_timestamp

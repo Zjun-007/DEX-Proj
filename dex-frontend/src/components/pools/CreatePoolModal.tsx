@@ -90,7 +90,7 @@ export function CreatePoolModal({ isOpen, onClose }: CreatePoolModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="fixed inset-0 bg-black bg-opacity-50" onClick={!isCreating ? onClose : undefined} />
+      <div className="fixed inset-0 bg-black/30" onClick={!isCreating ? onClose : undefined} />
       
       <div className="relative bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
         <div className="flex items-center justify-between p-6 border-b">

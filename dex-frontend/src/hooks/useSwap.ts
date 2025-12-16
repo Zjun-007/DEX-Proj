@@ -81,7 +81,9 @@ export function useSwap() {
       }).then(res => res.json())
       
       if (result.error) {
-        throw new Error(result.error)
+        // 抛出包含错误消息的错误，优先使用 msg 字段
+        const errorMessage = result.msg || result.error || '获取报价失败'
+        throw new Error(errorMessage)
       }
       
       // ... rest of the success logic
@@ -100,30 +102,8 @@ export function useSwap() {
       }
     } catch (error) {
       console.error('Quote failed:', error)
-      
-      // 如果API调用失败，回退到模拟数据（仅用于开发）
-      try {
-        let tokenInDecimals = 18;
-        const tokenInObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenIn.toLowerCase());
-        if (tokenInObj) tokenInDecimals = tokenInObj.decimals;
-        
-        let tokenOutDecimals = 18;
-        const tokenOutObj = Object.values(TOKENS).find(t => t.address.toLowerCase() === params.tokenOut.toLowerCase());
-        if (tokenOutObj) tokenOutDecimals = tokenOutObj.decimals;
-
-        const amountInWei = parseUnits(params.amountIn, tokenInDecimals)
-        const simulatedAmountOut = amountInWei * BigInt(98) / BigInt(100) // 模拟 2% 的滑点
-        
-        console.warn('使用模拟数据，实际生产环境应使用合约调用')
-        return {
-          amountOut: formatUnits(simulatedAmountOut, tokenOutDecimals),
-          priceImpact: '2.0', // 模拟价格影响
-          simulated: true,
-        }
-      } catch (fallbackError) {
-        console.error('Fallback quote also failed:', fallbackError)
-        return null
-      }
+      // 不再回退到模拟数据，直接抛出错误
+      throw error
     }
   }, [])
 
