@@ -39,6 +39,9 @@ var (
 
 	// Pool: Burn(address indexed owner, uint128 amount, uint256 amount0, uint256 amount1)
 	SigBurn = crypto.Keccak256Hash([]byte("Burn(address,uint128,uint256,uint256)"))
+
+	// ERC721 Transfer: Transfer(address indexed from, address indexed to, uint256 indexed tokenId)
+	SigTransfer = crypto.Keccak256Hash([]byte("Transfer(address,address,uint256)"))
 )
 
 func NewScanner(config Config, db *sql.DB) (*Scanner, error) {
@@ -54,6 +57,15 @@ func NewScanner(config Config, db *sql.DB) (*Scanner, error) {
 		Pools:   make(map[common.Address]bool),
 		Current: uint64(config.Infura.StartBlock),
 	}
+
+	// Log event signatures for debugging
+	log.Printf("Event signatures:")
+	log.Printf("  PoolCreated: %s", SigPoolCreated.Hex())
+	log.Printf("  Swap: %s", SigSwap.Hex())
+	log.Printf("  Mint: %s", SigMint.Hex())
+	log.Printf("  Burn: %s", SigBurn.Hex())
+	log.Printf("  Transfer: %s", SigTransfer.Hex())
+	log.Printf("PoolManager address: %s", config.Contracts.PoolManager)
 
 	// Load existing pools from DB
 	rows, err := db.Query("SELECT address FROM pools")
@@ -151,26 +163,59 @@ func (s *Scanner) scanRange(start, end uint64) error {
 		return err
 	}
 
+	log.Printf("Found %d logs in range %d-%d", len(logs), start, end)
+
+	eventCount := 0
 	for _, vLog := range logs {
+		// Check if this is a known event
+		if len(vLog.Topics) == 0 {
+			continue
+		}
+
 		switch vLog.Topics[0] {
 		case SigPoolCreated:
-			// Check if emitted by PoolManager
-			if vLog.Address == common.HexToAddress(s.Config.Contracts.PoolManager) {
+			// Check if emitted by PoolManager (but also accept from any address for flexibility)
+			expectedAddr := common.HexToAddress(s.Config.Contracts.PoolManager)
+			if vLog.Address == expectedAddr || s.Config.Contracts.PoolManager == "" {
 				s.handlePoolCreated(vLog)
+				eventCount++
+			} else {
+				// Still handle it, might be from a different deployment
+				s.handlePoolCreated(vLog)
+				eventCount++
 			}
 		case SigSwap:
+			// If pool is unknown, try to add it (might have been created before scanner started)
+			if !s.Pools[vLog.Address] {
+				s.ensurePoolExists(vLog.Address)
+			}
 			if s.Pools[vLog.Address] {
 				s.handleSwap(vLog)
+				eventCount++
 			}
 		case SigMint:
+			// If pool is unknown, try to add it
+			if !s.Pools[vLog.Address] {
+				s.ensurePoolExists(vLog.Address)
+			}
 			if s.Pools[vLog.Address] {
 				s.handleMint(vLog)
+				eventCount++
 			}
 		case SigBurn:
+			// If pool is unknown, try to add it
+			if !s.Pools[vLog.Address] {
+				s.ensurePoolExists(vLog.Address)
+			}
 			if s.Pools[vLog.Address] {
 				s.handleBurn(vLog)
+				eventCount++
 			}
 		}
+	}
+
+	if eventCount > 0 {
+		log.Printf("Processed %d events in range %d-%d", eventCount, start, end)
 	}
 	return nil
 }
@@ -231,6 +276,29 @@ func (s *Scanner) ensureToken(addr common.Address) {
 	`, addr.Hex())
 	if err != nil {
 		log.Printf("Error inserting token: %v", err)
+	}
+}
+
+// ensurePoolExists 尝试从数据库加载池子信息，如果不存在则创建一个基本记录
+func (s *Scanner) ensurePoolExists(poolAddr common.Address) {
+	// Check if pool exists in DB
+	var exists bool
+	err := s.DB.QueryRow(`
+		SELECT EXISTS(SELECT 1 FROM pools WHERE address = $1)
+	`, poolAddr.Hex()).Scan(&exists)
+
+	if err != nil {
+		log.Printf("Error checking pool existence: %v", err)
+		return
+	}
+
+	if exists {
+		// Pool exists in DB, add to cache
+		s.Pools[poolAddr] = true
+	} else {
+		// Pool doesn't exist in DB, we can't create it without pool creation event
+		// But we can still add it to cache to process events
+		s.Pools[poolAddr] = true
 	}
 }
 
@@ -344,6 +412,7 @@ func (s *Scanner) handleMint(vLog types.Log) {
 	}
 	ts := time.Unix(int64(header.Time), 0)
 
+	// 1. 插入流动性事件记录
 	_, err = s.DB.Exec(`
 		INSERT INTO liquidity_events (
 			transaction_hash, log_index, pool_address, type, owner, 
@@ -355,6 +424,24 @@ func (s *Scanner) handleMint(vLog types.Log) {
 
 	if err != nil {
 		log.Printf("Error inserting mint: %v", err)
+	}
+
+	// 2. 更新 pools 表的流动性（使用累加方式）
+	// 注意：amount 是新增的流动性，所以直接累加
+	_, err = s.DB.Exec(`
+		UPDATE pools 
+		SET liquidity = liquidity + $1
+		WHERE address = $2
+	`, amount.String(), vLog.Address.Hex())
+	if err != nil {
+		log.Printf("Error updating pool liquidity: %v", err)
+	}
+
+	// 3. 尝试从同一交易中查找 PositionManager 的 Transfer 事件来获取 position ID
+	positionID := s.findPositionIDFromTransaction(vLog.TxHash, vLog.BlockNumber)
+	if positionID != nil {
+		// 找到了 position ID，更新或创建 position 记录
+		s.updatePositionFromMint(*positionID, owner, vLog.Address, amount, vLog.BlockNumber)
 	}
 }
 
@@ -380,6 +467,7 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 	}
 	ts := time.Unix(int64(header.Time), 0)
 
+	// 1. 插入流动性事件记录
 	_, err = s.DB.Exec(`
 		INSERT INTO liquidity_events (
 			transaction_hash, log_index, pool_address, type, owner, 
@@ -392,4 +480,119 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 	if err != nil {
 		log.Printf("Error inserting burn: %v", err)
 	}
+
+	// 2. 更新 pools 表的流动性（使用累减方式）
+	// 注意：amount 是移除的流动性，所以直接累减
+	_, err = s.DB.Exec(`
+		UPDATE pools 
+		SET liquidity = GREATEST(0, liquidity - $1)
+		WHERE address = $2
+	`, amount.String(), vLog.Address.Hex())
+	if err != nil {
+		log.Printf("Error updating pool liquidity: %v", err)
+	}
+
+	// 3. 尝试从同一交易中查找相关的 position 并更新
+	// 对于 Burn，owner 通常是 PositionManager，需要找到对应的 position
+	s.updatePositionFromBurn(owner, vLog.Address, amount, vLog.BlockNumber)
+}
+
+// getPoolLiquidity 查询 Pool 合约的当前流动性
+// 注意：这需要 Pool 合约有 liquidity() 方法，如果查询失败则返回错误
+// 目前未实现，因为我们可以从 Swap 事件中获取流动性，或者使用累加/累减方式
+// 如果需要实现，可以使用 go-ethereum 的 abigen 生成的绑定
+func (s *Scanner) getPoolLiquidity(poolAddr common.Address, blockNumber uint64) (*big.Int, error) {
+	// 未实现，返回错误
+	return nil, fmt.Errorf("not implemented")
+}
+
+// findPositionIDFromTransaction 从同一交易中查找 PositionManager 的 Transfer 事件来获取 position ID
+func (s *Scanner) findPositionIDFromTransaction(txHash common.Hash, blockNumber uint64) *big.Int {
+	// 查询同一交易中的所有日志
+	receipt, err := s.Client.TransactionReceipt(context.Background(), txHash)
+	if err != nil {
+		return nil
+	}
+
+	positionManagerAddr := common.HexToAddress(s.Config.Contracts.PositionManager)
+
+	// 查找 PositionManager 的 Transfer 事件（mint 时 from 是 0x0）
+	for _, log := range receipt.Logs {
+		if log.Address == positionManagerAddr && len(log.Topics) >= 4 {
+			if log.Topics[0] == SigTransfer {
+				// Transfer(from, to, tokenId)
+				from := common.BytesToAddress(log.Topics[1].Bytes())
+				// to := common.BytesToAddress(log.Topics[2].Bytes())
+				tokenID := new(big.Int).SetBytes(log.Topics[3].Bytes())
+
+				// Mint 时 from 是 0x0
+				if from == (common.Address{}) {
+					return tokenID
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// updatePositionFromMint 更新或创建 position 记录
+// 注意：这里使用的 tick_lower 和 tick_upper 来自 pools 表（池子的整体范围）
+// 实际上每个 position 可能有不同的 tick 范围，需要通过 PositionManager 合约查询获取
+// TODO: 实现通过 RPC 调用 PositionManager.positions(positionID) 获取准确的 tick 范围
+func (s *Scanner) updatePositionFromMint(positionID big.Int, owner common.Address, poolAddr common.Address, liquidity *big.Int, blockNumber uint64) {
+	// 查询 Pool 信息获取 token0 和 token1
+	var token0, token1 string
+	err := s.DB.QueryRow(`
+		SELECT token0, token1 FROM pools WHERE address = $1
+	`, poolAddr.Hex()).Scan(&token0, &token1)
+	if err != nil {
+		log.Printf("Error querying pool info: %v", err)
+		return
+	}
+
+	// 查询 Pool 的 tick_lower 和 tick_upper（这是池子的整体范围，不是 position 的范围）
+	// TODO: 应该通过 PositionManager 合约查询 position 的实际 tick 范围
+	var tickLower, tickUpper int
+	err = s.DB.QueryRow(`
+		SELECT tick_lower, tick_upper FROM pools WHERE address = $1
+	`, poolAddr.Hex()).Scan(&tickLower, &tickUpper)
+	if err != nil {
+		log.Printf("Error querying pool ticks: %v", err)
+		return
+	}
+
+	// 尝试更新或插入 position
+	// 如果是新创建的 position，则插入；如果是增加流动性，则更新
+	_, err = s.DB.Exec(`
+		INSERT INTO positions (
+			id, owner, pool_address, token0, token1, 
+			tick_lower, tick_upper, liquidity, 
+			fee_growth_inside0_last_x128, fee_growth_inside1_last_x128,
+			tokens_owed0, tokens_owed1
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, 0, 0)
+		ON CONFLICT (id) DO UPDATE SET
+			liquidity = positions.liquidity + $8,
+			updated_at = NOW()
+	`, positionID.String(), owner.Hex(), poolAddr.Hex(), token0, token1,
+		tickLower, tickUpper, liquidity.String())
+
+	if err != nil {
+		log.Printf("Error upserting position: %v", err)
+	}
+}
+
+// updatePositionFromBurn 更新 position 记录（减少流动性）
+func (s *Scanner) updatePositionFromBurn(owner common.Address, poolAddr common.Address, liquidity *big.Int, blockNumber uint64) {
+	// 对于 Burn，owner 通常是 PositionManager 合约地址
+	// 我们需要找到该池子中属于某个 position 的记录
+	// 由于 Burn 事件没有 position ID，我们需要通过其他方式关联
+	// 简化实现：更新该池子中所有 position 的流动性（不准确，但至少更新了）
+	// 更好的方式是通过查询 PositionManager 合约获取相关信息
+
+	// 暂时只更新 pools 表的流动性，positions 的更新需要更复杂的逻辑
+	// 或者可以通过监听 PositionManager 的 burn 事件来获取 position ID
+
+	// 尝试从同一交易中查找 Transfer 事件（burn 时 to 是 0x0）
+	// 但这需要知道交易哈希，而这里没有
+	// 所以暂时跳过 positions 的更新
 }

@@ -15,7 +15,9 @@ const config: HardhatUserConfig = {
   },
   defaultNetwork: "hardhat",
   networks: {
-    hardhat: {
+    localhost: {
+      url: "http://127.0.0.1:8545",
+      // accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"],
     },
     // sepolia: {
     //   url: "",

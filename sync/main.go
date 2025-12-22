@@ -47,9 +47,17 @@ func main() {
 		log.Fatalf("Failed to parse config.yaml: %v", err)
 	}
 
+	log.Println(config)
+
 	// 2. Connect to Database
-	connStr := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=require",
-		config.Database.Host, config.Database.Port, config.Database.User, config.Database.Password, config.Database.Name)
+	// 根据数据库地址判断是否需要 SSL
+	// 本地数据库（localhost/127.0.0.1）通常不需要 SSL，远程数据库需要 SSL
+	sslMode := "require"
+	if config.Database.Host == "localhost" || config.Database.Host == "127.0.0.1" {
+		sslMode = "disable"
+	}
+	connStr := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
+		config.Database.Host, config.Database.Port, config.Database.User, config.Database.Password, config.Database.Name, sslMode)
 
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
@@ -65,7 +73,7 @@ func main() {
 	// 3. Ensure Schema (Idempotent)
 	// For production, use migrate tool. For now, rely on schema.sql having IF NOT EXISTS
 	// or assume it's already applied. We can run it again just in case.
-	schema, err := os.ReadFile("schema.sql")
+	schema, err := os.ReadFile(".sql/schema.sql")
 	if err == nil {
 		_, err = db.Exec(string(schema))
 		if err != nil {
