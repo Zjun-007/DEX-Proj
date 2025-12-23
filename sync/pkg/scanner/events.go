@@ -241,7 +241,7 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 	s.updateTicksFromBurn(vLog.Address, amount)
 
 	// 4. 尝试从同一交易中查找相关的 position 并更新
-	s.updatePositionFromBurn(owner, vLog.Address, amount, vLog.BlockNumber)
+	s.updatePositionFromBurn(owner, vLog.Address, amount, vLog.BlockNumber, vLog.TxHash)
 }
 
 // handlePositionTransfer 处理 PositionManager 的 ERC721 Transfer 事件
@@ -396,4 +396,3 @@ func (s *Scanner) handlePositionTransfer(vLog types.Log) {
 		}
 	}
 }
-

@@ -1,23 +1,157 @@
 package scanner
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"math/big"
+	"strings"
 
+	"github.com/ethereum/go-ethereum"
+	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// ensureToken 确保代币记录存在于数据库中
+// ERC20 ABI 定义（仅包含我们需要的方法）
+var erc20ABI = `[
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "symbol",
+		"outputs": [{"name": "", "type": "string"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "name",
+		"outputs": [{"name": "", "type": "string"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "decimals",
+		"outputs": [{"name": "", "type": "uint8"}],
+		"type": "function"
+	}
+]`
+
+// ensureToken 确保代币记录存在于数据库中，从 ERC20 合约读取 symbol、name 和 decimals
 func (s *Scanner) ensureToken(addr common.Address) {
-	// Simple insert ignore, ideal would be to fetch metadata (symbol, decimals) from chain
+	// 先检查数据库中是否已存在
+	var exists bool
+	err := s.DB.QueryRow(`
+		SELECT EXISTS(SELECT 1 FROM tokens WHERE address = $1)
+	`, addr.Hex()).Scan(&exists)
+	if err != nil {
+		log.Printf("Error checking token existence: %v", err)
+		return
+	}
+	if exists {
+		// 代币已存在，跳过
+		return
+	}
+
+	// 从 ERC20 合约读取信息
+	symbol := "UNK"
+	name := "Unknown"
+	decimals := int64(18)
+
+	parsedABI, err := abi.JSON(strings.NewReader(erc20ABI))
+	if err != nil {
+		log.Printf("Error parsing ERC20 ABI: %v", err)
+		// 使用默认值插入
+		s.insertToken(addr, symbol, name, decimals)
+		return
+	}
+
+	ctx := context.Background()
+
+	// 调用 symbol()
+	if symbolMethod, ok := parsedABI.Methods["symbol"]; ok {
+		data, err := parsedABI.Pack("symbol")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &addr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := symbolMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if s, ok := unpacked[0].(string); ok {
+						symbol = s
+					}
+				}
+			}
+		}
+	}
+
+	// 调用 name()
+	if nameMethod, ok := parsedABI.Methods["name"]; ok {
+		data, err := parsedABI.Pack("name")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &addr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := nameMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if n, ok := unpacked[0].(string); ok {
+						name = n
+					}
+				}
+			}
+		}
+	}
+
+	// 调用 decimals()
+	if decimalsMethod, ok := parsedABI.Methods["decimals"]; ok {
+		data, err := parsedABI.Pack("decimals")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &addr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := decimalsMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					// decimals 返回 uint8
+					switch v := unpacked[0].(type) {
+					case uint8:
+						decimals = int64(v)
+					case uint16:
+						decimals = int64(v)
+					case uint32:
+						decimals = int64(v)
+					case uint64:
+						decimals = int64(v)
+					case *big.Int:
+						decimals = v.Int64()
+					default:
+						log.Printf("Unexpected decimals type for token %s: %T", addr.Hex(), v)
+					}
+				}
+			}
+		}
+	}
+
+	// 插入数据库
+	s.insertToken(addr, symbol, name, decimals)
+}
+
+// insertToken 将代币信息插入数据库
+func (s *Scanner) insertToken(addr common.Address, symbol, name string, decimals int64) {
 	_, err := s.DB.Exec(`
 		INSERT INTO tokens (address, symbol, name, decimals)
-		VALUES ($1, 'UNK', 'Unknown', 18)
+		VALUES ($1, $2, $3, $4)
 		ON CONFLICT (address) DO NOTHING
-	`, addr.Hex())
+	`, addr.Hex(), symbol, name, decimals)
 	if err != nil {
 		log.Printf("Error inserting token: %v", err)
+	} else {
+		log.Printf("Inserted token: %s (symbol=%s, name=%s, decimals=%d)", addr.Hex(), symbol, name, decimals)
 	}
 }
 

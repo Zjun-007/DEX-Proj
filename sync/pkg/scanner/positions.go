@@ -266,18 +266,106 @@ func (s *Scanner) updatePositionFromMint(positionID big.Int, owner common.Addres
 }
 
 // updatePositionFromBurn 更新 position 记录（减少流动性）
-func (s *Scanner) updatePositionFromBurn(owner common.Address, poolAddr common.Address, liquidity *big.Int, blockNumber uint64) {
+func (s *Scanner) updatePositionFromBurn(owner common.Address, poolAddr common.Address, liquidity *big.Int, blockNumber uint64, txHash common.Hash) {
 	// 对于 Burn，owner 通常是 PositionManager 合约地址
 	// 我们需要找到该池子中属于某个 position 的记录
 	// 由于 Burn 事件没有 position ID，我们需要通过其他方式关联
-	// 简化实现：更新该池子中所有 position 的流动性（不准确，但至少更新了）
-	// 更好的方式是通过查询 PositionManager 合约获取相关信息
 
-	// 暂时只更新 pools 表的流动性，positions 的更新需要更复杂的逻辑
-	// 或者可以通过监听 PositionManager 的 burn 事件来获取 position ID
+	positionManagerAddr := common.HexToAddress(s.Config.Contracts.PositionManager)
 
-	// 尝试从同一交易中查找 Transfer 事件（burn 时 to 是 0x0）
-	// 但这需要知道交易哈希，而这里没有
-	// 所以暂时跳过 positions 的更新
+	// 方法1: 尝试从同一交易中查找 PositionManager 的 Transfer 事件（burn，to = 0x0）
+	// 注意：NFT 销毁发生在 collect() 中，而不是 burn() 中，所以这里可能找不到
+	receipt, err := s.Client.TransactionReceipt(context.Background(), txHash)
+	if err == nil {
+		for _, vLog := range receipt.Logs {
+			if vLog.Address == positionManagerAddr && len(vLog.Topics) >= 4 {
+				// 检查是否是 Transfer 事件（burn，to = 0x0）
+				if vLog.Topics[0] == SigTransfer {
+					to := common.BytesToAddress(vLog.Topics[2].Bytes())
+					// 如果是 burn（to = 0x0），获取 position ID
+					if to == (common.Address{}) {
+						positionID := new(big.Int).SetBytes(vLog.Topics[3].Bytes())
+						log.Printf("Found PositionManager Transfer (burn) event in tx %s: positionId=%s",
+							txHash.Hex(), positionID.String())
+
+						// 更新对应的 position
+						_, err := s.DB.Exec(`
+							UPDATE positions 
+							SET liquidity = GREATEST(0, liquidity - $1),
+								updated_at = NOW()
+							WHERE id = $2 AND pool_address = $3
+						`, liquidity.String(), positionID.String(), poolAddr.Hex())
+						if err != nil {
+							log.Printf("Error updating position %s on burn: %v", positionID.String(), err)
+						} else {
+							log.Printf("Successfully updated position %s: reduced liquidity by %s",
+								positionID.String(), liquidity.String())
+						}
+						return // 找到了 position ID，直接返回
+					}
+				}
+			}
+		}
+	}
+
+	// 方法2: 如果没找到 Transfer 事件，可能是通过 TestLP 直接调用的
+	// 或者 NFT 还没有被销毁（因为 collect 还没调用）
+	// 查询数据库中该池子的所有 position，找到流动性匹配的进行更新
+	// 注意：这种方法不够精确，因为可能有多个 position 有相同的流动性
+	rows, err := s.DB.Query(`
+		SELECT id, liquidity FROM positions 
+		WHERE pool_address = $1 AND liquidity > 0
+		ORDER BY liquidity DESC
+	`, poolAddr.Hex())
+	if err != nil {
+		log.Printf("Error querying positions for pool %s: %v", poolAddr.Hex(), err)
+		return
+	}
+	defer rows.Close()
+
+	// 尝试找到流动性匹配的 position（允许一定的误差）
+	var matchedPositionID *big.Int
+	var matchedLiquidity *big.Int
+
+	for rows.Next() {
+		var positionIDStr string
+		var currentLiquidityStr string
+		if err := rows.Scan(&positionIDStr, &currentLiquidityStr); err != nil {
+			continue
+		}
+
+		currentLiquidity, ok := new(big.Int).SetString(currentLiquidityStr, 10)
+		if !ok {
+			continue
+		}
+
+		// 如果当前流动性大于等于要减少的流动性，可能是匹配的 position
+		if currentLiquidity.Cmp(liquidity) >= 0 {
+			matchedPositionID, _ = new(big.Int).SetString(positionIDStr, 10)
+			matchedLiquidity = currentLiquidity
+			break // 找到第一个匹配的
+		}
+	}
+
+	if matchedPositionID != nil {
+		// 更新找到的 position
+		_, err := s.DB.Exec(`
+			UPDATE positions 
+			SET liquidity = GREATEST(0, liquidity - $1),
+				updated_at = NOW()
+			WHERE id = $2 AND pool_address = $3
+		`, liquidity.String(), matchedPositionID.String(), poolAddr.Hex())
+		if err != nil {
+			log.Printf("Error updating position %s on burn (matched by liquidity): %v",
+				matchedPositionID.String(), err)
+		} else {
+			log.Printf("Successfully updated position %s (matched by liquidity %s): reduced by %s",
+				matchedPositionID.String(), matchedLiquidity.String(), liquidity.String())
+		}
+	} else {
+		// 如果找不到匹配的 position，可能是虚拟 position（没有 NFT）
+		// 或者流动性已经被其他事件更新了
+		log.Printf("No matching position found for burn: pool=%s, liquidity=%s, tx=%s",
+			poolAddr.Hex(), liquidity.String(), txHash.Hex())
+	}
 }
-

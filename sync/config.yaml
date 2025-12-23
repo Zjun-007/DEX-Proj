@@ -18,7 +18,7 @@ Database:
 #   StartBlock: 8340000
 
 
-Infura:
+RPC:
   Url: http://127.0.0.1:8545
   StartBlock: 0
 
