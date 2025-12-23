@@ -6,34 +6,12 @@ import (
 	"log"
 	"os"
 
+	"meta-node-dex-sync/pkg/config"
+	"meta-node-dex-sync/pkg/scanner"
+
 	_ "github.com/lib/pq"
 	"gopkg.in/yaml.v3"
 )
-
-type Config struct {
-	Database struct {
-		Host     string `yaml:"Host"`
-		Port     int    `yaml:"Port"`
-		User     string `yaml:"User"`
-		Password string `yaml:"Password"`
-		Name     string `yaml:"Name"`
-	} `yaml:"Database"`
-	Infura struct {
-		Url        string `yaml:"Url"`
-		StartBlock int64  `yaml:"StartBlock"`
-	} `yaml:"Infura"`
-	Contracts struct {
-		PoolManager     string `yaml:"PoolManager"`
-		PositionManager string `yaml:"PositionManager"`
-		SwapRouter      string `yaml:"SwapRouter"`
-	} `yaml:"Contracts"`
-	Tokens struct {
-		MNTokenA string `yaml:"MNTokenA"`
-		MNTokenB string `yaml:"MNTokenB"`
-		MNTokenC string `yaml:"MNTokenC"`
-		MNTokenD string `yaml:"MNTokenD"`
-	} `yaml:"Tokens"`
-}
 
 func main() {
 	// 1. Read config
@@ -42,7 +20,7 @@ func main() {
 		log.Fatalf("Failed to read config.yaml: %v", err)
 	}
 
-	var config Config
+	var config config.Config
 	if err := yaml.Unmarshal(configData, &config); err != nil {
 		log.Fatalf("Failed to parse config.yaml: %v", err)
 	}
@@ -84,11 +62,47 @@ func main() {
 	}
 
 	// 4. Start Scanner
-	scanner, err := NewScanner(config, db)
+	// 将 main.Config 转换为 scanner.Config
+	scannerConfig := toScannerConfig(config)
+
+	s, err := scanner.NewScanner(scannerConfig, db)
 	if err != nil {
 		log.Fatalf("Failed to initialize scanner: %v", err)
 	}
 
 	fmt.Println("Starting blockchain scanner...")
-	scanner.Run()
+	s.Run()
+}
+
+// toScannerConfig 将 main.Config 转换为 scanner.Config
+func toScannerConfig(cfg config.Config) scanner.Config {
+	return scanner.Config{
+		Infura: struct {
+			Url        string
+			StartBlock int64
+		}{
+			Url:        cfg.Infura.Url,
+			StartBlock: cfg.Infura.StartBlock,
+		},
+		Contracts: struct {
+			PoolManager     string
+			PositionManager string
+			SwapRouter      string
+		}{
+			PoolManager:     cfg.Contracts.PoolManager,
+			PositionManager: cfg.Contracts.PositionManager,
+			SwapRouter:      cfg.Contracts.SwapRouter,
+		},
+		Tokens: struct {
+			MNTokenA string
+			MNTokenB string
+			MNTokenC string
+			MNTokenD string
+		}{
+			MNTokenA: cfg.Tokens.MNTokenA,
+			MNTokenB: cfg.Tokens.MNTokenB,
+			MNTokenC: cfg.Tokens.MNTokenC,
+			MNTokenD: cfg.Tokens.MNTokenD,
+		},
+	}
 }
