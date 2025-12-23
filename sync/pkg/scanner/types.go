@@ -3,6 +3,7 @@ package scanner
 import (
 	"database/sql"
 	"math/big"
+	"meta-node-dex-sync/pkg/config"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -31,7 +32,7 @@ type PositionInfo struct {
 type Scanner struct {
 	Client  *ethclient.Client
 	DB      *sql.DB
-	Config  Config
+	Config  config.Config
 	Pools   map[common.Address]bool // Cache of known pools
 	Current uint64                  // Current scan block
 	// PositionManager ABI for querying positions
@@ -56,4 +57,3 @@ var (
 	// ERC721 Transfer: Transfer(address indexed from, address indexed to, uint256 indexed tokenId)
 	SigTransfer = crypto.Keccak256Hash([]byte("Transfer(address,address,uint256)"))
 )
-

@@ -8,19 +8,13 @@ type Config struct {
 		Password string `yaml:"Password"`
 		Name     string `yaml:"Name"`
 	} `yaml:"Database"`
-	Infura struct {
+	RPC struct {
 		Url        string `yaml:"Url"`
 		StartBlock int64  `yaml:"StartBlock"`
-	} `yaml:"Infura"`
+	} `yaml:"RPC"`
 	Contracts struct {
 		PoolManager     string `yaml:"PoolManager"`
 		PositionManager string `yaml:"PositionManager"`
 		SwapRouter      string `yaml:"SwapRouter"`
 	} `yaml:"Contracts"`
-	Tokens struct {
-		MNTokenA string `yaml:"MNTokenA"`
-		MNTokenB string `yaml:"MNTokenB"`
-		MNTokenC string `yaml:"MNTokenC"`
-		MNTokenD string `yaml:"MNTokenD"`
-	} `yaml:"Tokens"`
 }

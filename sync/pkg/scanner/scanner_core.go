@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"meta-node-dex-sync/pkg/config"
 	"strings"
 	"time"
 
@@ -16,8 +17,8 @@ import (
 )
 
 // NewScanner 创建并初始化 Scanner 实例
-func NewScanner(config Config, db *sql.DB) (*Scanner, error) {
-	client, err := ethclient.Dial(config.Infura.Url)
+func NewScanner(config config.Config, db *sql.DB) (*Scanner, error) {
+	client, err := ethclient.Dial(config.RPC.Url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to connect to infura: %v", err)
 	}
@@ -57,7 +58,7 @@ func NewScanner(config Config, db *sql.DB) (*Scanner, error) {
 		DB:                 db,
 		Config:             config,
 		Pools:              make(map[common.Address]bool),
-		Current:            uint64(config.Infura.StartBlock),
+		Current:            uint64(config.RPC.StartBlock),
 		positionManagerABI: positionManagerABI,
 	}
 
@@ -86,15 +87,18 @@ func NewScanner(config Config, db *sql.DB) (*Scanner, error) {
 	}
 	log.Printf("Loaded %d pools from database", len(scanner.Pools))
 
-	// Determine start block from DB (max block processed)
-	var maxBlock sql.NullInt64
-	// Check max block from swaps or other tables
-	err = db.QueryRow("SELECT MAX(block_number) FROM swaps").Scan(&maxBlock)
-	if err == nil && maxBlock.Valid {
-		if uint64(maxBlock.Int64) > scanner.Current {
-			scanner.Current = uint64(maxBlock.Int64) + 1
-			log.Printf("Resuming from block %d", scanner.Current)
-		}
+	// 从 indexed_status 表查询扫描高度
+	network := getNetworkFromURL(config.RPC.Url)
+	var lastBlock sql.NullInt64
+	err = db.QueryRow("SELECT last_block FROM indexed_status WHERE network = $1", network).Scan(&lastBlock)
+	if err == nil && lastBlock.Valid {
+		// 数据库中有记录，使用数据库中的区块高度
+		scanner.Current = uint64(lastBlock.Int64) + 1
+		log.Printf("Resuming from indexed_status: network=%s, last_block=%d, starting from block %d", network, lastBlock.Int64, scanner.Current)
+	} else {
+		// 数据库中没有记录，使用配置文件中的 StartBlock
+		scanner.Current = uint64(config.RPC.StartBlock)
+		log.Printf("No indexed_status found for network=%s, using config StartBlock=%d", network, config.RPC.StartBlock)
 	}
 
 	return scanner, nil
@@ -134,6 +138,10 @@ func (s *Scanner) Run() {
 		}
 
 		s.Current = end + 1
+		// 更新 indexed_status 表
+		if err := s.updateIndexedStatus(end); err != nil {
+			log.Printf("Failed to update indexed_status: %v", err)
+		}
 	}
 }
 
@@ -229,3 +237,35 @@ func (s *Scanner) scanRange(start, end uint64) error {
 	return nil
 }
 
+// getNetworkFromURL 从 RPC URL 推断网络标识
+func getNetworkFromURL(url string) string {
+	urlLower := strings.ToLower(url)
+	if strings.Contains(urlLower, "localhost") || strings.Contains(urlLower, "127.0.0.1") {
+		return "local"
+	}
+	if strings.Contains(urlLower, "sepolia") {
+		return "sepolia"
+	}
+	if strings.Contains(urlLower, "goerli") {
+		return "goerli"
+	}
+	if strings.Contains(urlLower, "mainnet") || strings.Contains(urlLower, "eth-mainnet") {
+		return "mainnet"
+	}
+	// 默认使用 URL 的 hostname 作为网络标识
+	// 如果无法推断，使用 "default"
+	return "default"
+}
+
+// updateIndexedStatus 更新 indexed_status 表中的扫描高度
+func (s *Scanner) updateIndexedStatus(blockNumber uint64) error {
+	network := getNetworkFromURL(s.Config.RPC.Url)
+	_, err := s.DB.Exec(
+		`INSERT INTO indexed_status (network, last_block, updated_at) 
+		 VALUES ($1, $2, NOW()) 
+		 ON CONFLICT (network) 
+		 DO UPDATE SET last_block = $2, updated_at = NOW()`,
+		network, blockNumber,
+	)
+	return err
+}

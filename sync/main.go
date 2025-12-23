@@ -62,47 +62,11 @@ func main() {
 	}
 
 	// 4. Start Scanner
-	// 将 main.Config 转换为 scanner.Config
-	scannerConfig := toScannerConfig(config)
-
-	s, err := scanner.NewScanner(scannerConfig, db)
+	s, err := scanner.NewScanner(config, db)
 	if err != nil {
 		log.Fatalf("Failed to initialize scanner: %v", err)
 	}
 
 	fmt.Println("Starting blockchain scanner...")
 	s.Run()
-}
-
-// toScannerConfig 将 main.Config 转换为 scanner.Config
-func toScannerConfig(cfg config.Config) scanner.Config {
-	return scanner.Config{
-		Infura: struct {
-			Url        string
-			StartBlock int64
-		}{
-			Url:        cfg.Infura.Url,
-			StartBlock: cfg.Infura.StartBlock,
-		},
-		Contracts: struct {
-			PoolManager     string
-			PositionManager string
-			SwapRouter      string
-		}{
-			PoolManager:     cfg.Contracts.PoolManager,
-			PositionManager: cfg.Contracts.PositionManager,
-			SwapRouter:      cfg.Contracts.SwapRouter,
-		},
-		Tokens: struct {
-			MNTokenA string
-			MNTokenB string
-			MNTokenC string
-			MNTokenD string
-		}{
-			MNTokenA: cfg.Tokens.MNTokenA,
-			MNTokenB: cfg.Tokens.MNTokenB,
-			MNTokenC: cfg.Tokens.MNTokenC,
-			MNTokenD: cfg.Tokens.MNTokenD,
-		},
-	}
 }

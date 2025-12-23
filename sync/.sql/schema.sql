@@ -96,6 +96,18 @@ CREATE INDEX IF NOT EXISTS idx_swaps_pool_timestamp ON swaps(pool_address, block
 CREATE INDEX IF NOT EXISTS idx_positions_owner ON positions(owner);
 CREATE INDEX IF NOT EXISTS idx_positions_pool ON positions(pool_address);
 
+-- Indexed status table: 记录各网络的扫描高度
+CREATE TABLE IF NOT EXISTS indexed_status (
+    network TEXT PRIMARY KEY,           -- 网络标识，如 mainnet、sepolia、local
+    last_block NUMERIC NOT NULL,        -- 已处理的最高区块号
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+COMMENT ON TABLE indexed_status IS '扫描状态表：记录各区块链网络的已索引最高区块';
+COMMENT ON COLUMN indexed_status.network IS '网络标识，例如 mainnet、sepolia 或 local';
+COMMENT ON COLUMN indexed_status.last_block IS '该网络已处理的最高区块号';
+COMMENT ON COLUMN indexed_status.updated_at IS '记录更新时间';
+
 -- ============================================
 -- Table Comments (业务注释说明)
 -- ============================================
