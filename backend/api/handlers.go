@@ -322,3 +322,72 @@ func (h *Handler) GetStats(c *gin.Context) {
 	})
 }
 
+// QuoteRequest quote 请求结构
+type QuoteRequest struct {
+	TokenIn  string `json:"tokenIn" binding:"required"`
+	TokenOut string `json:"tokenOut" binding:"required"`
+	AmountIn string `json:"amountIn" binding:"required"`
+}
+
+// QuoteResponse quote 响应结构
+type QuoteResponse struct {
+	AmountOut   string `json:"amountOut"`
+	PoolAddress string `json:"poolAddress"`
+	Success     bool   `json:"success"`
+	Simulated   bool   `json:"simulated"`
+}
+
+// GetQuote godoc
+// @Summary 获取交易报价
+// @Description 根据输入代币、输出代币和输入金额计算输出金额
+// @Tags Quote
+// @Accept json
+// @Produce json
+// @Param request body QuoteRequest true "报价请求"
+// @Success 200 {object} Response{data=QuoteResponse}
+// @Failure 400 {object} Response
+// @Failure 404 {object} Response
+// @Failure 500 {object} Response
+// @Router /api/v1/quote [post]
+func (h *Handler) GetQuote(c *gin.Context) {
+	var req QuoteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, Response{
+			Code:    400,
+			Message: "参数错误: " + err.Error(),
+		})
+		return
+	}
+
+	// 查找最佳池子
+	pool, err := h.bot.FindBestPool(req.TokenIn, req.TokenOut)
+	if err != nil {
+		c.JSON(http.StatusNotFound, Response{
+			Code:    404,
+			Message: "未找到交易对池子: " + err.Error(),
+		})
+		return
+	}
+
+	// 计算报价
+	amountOut, err := h.bot.CalculateQuote(pool, req.TokenIn, req.AmountIn)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, Response{
+			Code:    500,
+			Message: "计算报价失败: " + err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, Response{
+		Code:    200,
+		Message: "success",
+		Data: QuoteResponse{
+			AmountOut:   amountOut,
+			PoolAddress: pool.Address,
+			Success:     true,
+			Simulated:   true,
+		},
+	})
+}
+

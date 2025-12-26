@@ -56,6 +56,8 @@ func (s *Scanner) handlePoolCreated(vLog types.Log) {
 	} else {
 		// Add to cache
 		s.Pools[poolAddr] = true
+		// 更新池子的 reserve0 和 reserve1（新创建的池子可能还没有余额，但尝试更新）
+		s.updatePoolReserves(poolAddr)
 	}
 }
 
@@ -98,6 +100,9 @@ func (s *Scanner) handleSwap(vLog types.Log) {
 	if err != nil {
 		log.Printf("Error updating pool state: %v", err)
 	}
+
+	// Update pool reserves (balance0 and balance1)
+	s.updatePoolReserves(vLog.Address)
 
 	// Insert Swap
 	header, err := s.Client.HeaderByNumber(context.Background(), big.NewInt(int64(vLog.BlockNumber)))
@@ -172,6 +177,9 @@ func (s *Scanner) handleMint(vLog types.Log) {
 		log.Printf("Error updating pool liquidity: %v", err)
 	}
 
+	// 3. 更新池子的 reserve0 和 reserve1
+	s.updatePoolReserves(vLog.Address)
+
 	// 3. 更新 ticks 表的流动性
 	s.updateTicksFromMint(vLog.Address, amount)
 
@@ -236,6 +244,9 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 	if err != nil {
 		log.Printf("Error updating pool liquidity: %v", err)
 	}
+
+	// 3. 更新池子的 reserve0 和 reserve1
+	s.updatePoolReserves(vLog.Address)
 
 	// 3. 更新 ticks 表的流动性
 	s.updateTicksFromBurn(vLog.Address, amount)

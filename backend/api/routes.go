@@ -34,6 +34,9 @@ func SetupRoutes(r *gin.Engine, handler *Handler) {
 
 		// 统计信息
 		v1.GET("/stats", handler.GetStats)
+
+		// 报价相关
+		v1.POST("/quote", handler.GetQuote)
 	}
 }
 

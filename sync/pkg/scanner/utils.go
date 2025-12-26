@@ -6,6 +6,7 @@ import (
 	"log"
 	"math/big"
 	"strings"
+	"time"
 
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
@@ -33,6 +34,13 @@ var erc20ABI = `[
 		"inputs": [],
 		"name": "decimals",
 		"outputs": [{"name": "", "type": "uint8"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [{"name": "account", "type": "address"}],
+		"name": "balanceOf",
+		"outputs": [{"name": "", "type": "uint256"}],
 		"type": "function"
 	}
 ]`
@@ -270,4 +278,237 @@ func (s *Scanner) updateTicksFromBurn(poolAddr common.Address, liquidity *big.In
 func (s *Scanner) getPoolLiquidity(poolAddr common.Address, blockNumber uint64) (*big.Int, error) {
 	// 未实现，返回错误
 	return nil, fmt.Errorf("not implemented")
+}
+
+// checkContractExists 检查合约是否存在（有代码）
+func (s *Scanner) checkContractExists(addr common.Address) bool {
+	ctx := context.Background()
+	code, err := s.Client.CodeAt(ctx, addr, nil)
+	if err != nil {
+		return false
+	}
+	return len(code) > 0
+}
+
+// updatePoolReserves 更新池子的 reserve0 和 reserve1
+// 通过调用 token0 和 token1 的 balanceOf(poolAddress) 获取余额
+func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
+	// 查询池子的 token0 和 token1 地址
+	var token0Addr, token1Addr string
+	err := s.DB.QueryRow(`
+		SELECT token0, token1 FROM pools WHERE address = $1
+	`, poolAddr.Hex()).Scan(&token0Addr, &token1Addr)
+	if err != nil {
+		log.Printf("Error querying pool tokens for reserve update (pool=%s): %v", poolAddr.Hex(), err)
+		return
+	}
+
+	token0 := common.HexToAddress(token0Addr)
+	token1 := common.HexToAddress(token1Addr)
+
+	// 检查合约是否存在
+	if !s.checkContractExists(token0) {
+		log.Printf("⚠️  Token0 contract does not exist or has no code (pool=%s, token=%s), skipping", poolAddr.Hex(), token0.Hex())
+		return
+	}
+	if !s.checkContractExists(token1) {
+		log.Printf("⚠️  Token1 contract does not exist or has no code (pool=%s, token=%s), skipping", poolAddr.Hex(), token1.Hex())
+		return
+	}
+
+	// 解析 ERC20 ABI
+	parsedABI, err := abi.JSON(strings.NewReader(erc20ABI))
+	if err != nil {
+		log.Printf("Error parsing ERC20 ABI for reserve update: %v", err)
+		return
+	}
+
+	ctx := context.Background()
+	var reserve0, reserve1 *big.Int
+	var err0, err1 error
+
+	// 获取 token0 余额
+	balanceMethod, ok := parsedABI.Methods["balanceOf"]
+	if !ok {
+		log.Printf("balanceOf method not found in ERC20 ABI")
+		return
+	}
+
+	data0, err := parsedABI.Pack("balanceOf", poolAddr)
+	if err != nil {
+		log.Printf("Error packing balanceOf call for token0 (pool=%s, token=%s): %v", poolAddr.Hex(), token0.Hex(), err)
+		return
+	}
+
+	result0, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+		To:   &token0,
+		Data: data0,
+	}, nil)
+	if err != nil {
+		// 检查是否是 "function selector was not recognized" 错误
+		errStr := err.Error()
+		if strings.Contains(errStr, "function selector was not recognized") {
+			log.Printf("⚠️  Token0 is not a standard ERC20 contract (pool=%s, token=%s), skipping", poolAddr.Hex(), token0.Hex())
+		} else {
+			log.Printf("Error calling balanceOf for token0 (pool=%s, token=%s): %v", poolAddr.Hex(), token0.Hex(), err)
+		}
+		err0 = err
+	} else {
+		unpacked, err := balanceMethod.Outputs.Unpack(result0)
+		if err != nil {
+			log.Printf("Error unpacking balanceOf result for token0 (pool=%s, token=%s): %v", poolAddr.Hex(), token0.Hex(), err)
+			err0 = err
+		} else if len(unpacked) > 0 {
+			if balance, ok := unpacked[0].(*big.Int); ok {
+				reserve0 = balance
+			} else {
+				log.Printf("Error: balanceOf result for token0 is not *big.Int (pool=%s, token=%s, type=%T)", poolAddr.Hex(), token0.Hex(), unpacked[0])
+				err0 = fmt.Errorf("unexpected type")
+			}
+		}
+	}
+
+	// 获取 token1 余额
+	data1, err := parsedABI.Pack("balanceOf", poolAddr)
+	if err != nil {
+		log.Printf("Error packing balanceOf call for token1 (pool=%s, token=%s): %v", poolAddr.Hex(), token1.Hex(), err)
+		return
+	}
+
+	result1, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+		To:   &token1,
+		Data: data1,
+	}, nil)
+	if err != nil {
+		// 检查是否是 "function selector was not recognized" 错误
+		errStr := err.Error()
+		if strings.Contains(errStr, "function selector was not recognized") {
+			log.Printf("⚠️  Token1 is not a standard ERC20 contract (pool=%s, token=%s), skipping", poolAddr.Hex(), token1.Hex())
+		} else {
+			log.Printf("Error calling balanceOf for token1 (pool=%s, token=%s): %v", poolAddr.Hex(), token1.Hex(), err)
+		}
+		err1 = err
+	} else {
+		unpacked, err := balanceMethod.Outputs.Unpack(result1)
+		if err != nil {
+			log.Printf("Error unpacking balanceOf result for token1 (pool=%s, token=%s): %v", poolAddr.Hex(), token1.Hex(), err)
+			err1 = err
+		} else if len(unpacked) > 0 {
+			if balance, ok := unpacked[0].(*big.Int); ok {
+				reserve1 = balance
+			} else {
+				log.Printf("Error: balanceOf result for token1 is not *big.Int (pool=%s, token=%s, type=%T)", poolAddr.Hex(), token1.Hex(), unpacked[0])
+				err1 = fmt.Errorf("unexpected type")
+			}
+		}
+	}
+
+	// 更新数据库（即使只有一个成功也更新，另一个设为0或保持原值）
+	if reserve0 != nil && reserve1 != nil {
+		_, err = s.DB.Exec(`
+			UPDATE pools SET reserve0 = $1, reserve1 = $2
+			WHERE address = $3
+		`, reserve0.String(), reserve1.String(), poolAddr.Hex())
+		if err != nil {
+			log.Printf("Error updating pool reserves in DB (pool=%s): %v", poolAddr.Hex(), err)
+		} else {
+			log.Printf("✅ Updated pool reserves: %s (reserve0=%s, reserve1=%s)",
+				poolAddr.Hex(), reserve0.String(), reserve1.String())
+		}
+	} else if reserve0 != nil {
+		// 只有 reserve0 成功，只更新 reserve0
+		_, err = s.DB.Exec(`
+			UPDATE pools SET reserve0 = $1
+			WHERE address = $2
+		`, reserve0.String(), poolAddr.Hex())
+		if err != nil {
+			log.Printf("Error updating pool reserve0 in DB (pool=%s): %v", poolAddr.Hex(), err)
+		} else {
+			log.Printf("⚠️  Updated pool reserve0 only: %s (reserve0=%s, reserve1=failed)",
+				poolAddr.Hex(), reserve0.String())
+		}
+	} else if reserve1 != nil {
+		// 只有 reserve1 成功，只更新 reserve1
+		_, err = s.DB.Exec(`
+			UPDATE pools SET reserve1 = $1
+			WHERE address = $2
+		`, reserve1.String(), poolAddr.Hex())
+		if err != nil {
+			log.Printf("Error updating pool reserve1 in DB (pool=%s): %v", poolAddr.Hex(), err)
+		} else {
+			log.Printf("⚠️  Updated pool reserve1 only: %s (reserve0=failed, reserve1=%s)",
+				poolAddr.Hex(), reserve1.String())
+		}
+	} else {
+		// 两个都失败
+		if err0 != nil || err1 != nil {
+			// 如果是 "function selector was not recognized" 错误，这是预期的，不需要记录为错误
+			err0Str := ""
+			err1Str := ""
+			if err0 != nil {
+				err0Str = err0.Error()
+			}
+			if err1 != nil {
+				err1Str = err1.Error()
+			}
+
+			if strings.Contains(err0Str, "function selector was not recognized") &&
+				strings.Contains(err1Str, "function selector was not recognized") {
+				// 两个都不是标准 ERC20，静默跳过
+				log.Printf("⚠️  Skipping pool %s: tokens are not standard ERC20 (token0=%s, token1=%s)",
+					poolAddr.Hex(), token0.Hex(), token1.Hex())
+			} else {
+				log.Printf("❌ Failed to get reserves for pool %s (token0=%s, token1=%s): err0=%v, err1=%v",
+					poolAddr.Hex(), token0.Hex(), token1.Hex(), err0, err1)
+			}
+		} else {
+			log.Printf("❌ Failed to get reserves for pool %s: reserve0=%v, reserve1=%v",
+				poolAddr.Hex(), reserve0, reserve1)
+		}
+	}
+}
+
+// UpdateAllPoolReserves 更新所有池子的储备（用于手动修复历史数据）
+func (s *Scanner) UpdateAllPoolReserves() error {
+	log.Println("Starting to update reserves for all pools...")
+
+	// 先查询总数
+	var total int
+	err := s.DB.QueryRow("SELECT COUNT(*) FROM pools").Scan(&total)
+	if err != nil {
+		log.Printf("Warning: failed to get total pool count: %v", err)
+		total = 0
+	}
+	log.Printf("Found %d pools to update", total)
+
+	rows, err := s.DB.Query("SELECT address FROM pools")
+	if err != nil {
+		return fmt.Errorf("failed to query pools: %v", err)
+	}
+	defer rows.Close()
+
+	count := 0
+	successCount := 0
+	for rows.Next() {
+		var addr string
+		if err := rows.Scan(&addr); err != nil {
+			log.Printf("Error scanning pool address: %v", err)
+			continue
+		}
+
+		count++
+		if total > 0 {
+			log.Printf("Updating reserves for pool %d/%d: %s", count, total, addr)
+		} else {
+			log.Printf("Updating reserves for pool %d: %s", count, addr)
+		}
+		s.updatePoolReserves(common.HexToAddress(addr))
+		successCount++
+
+		// 添加小延迟避免 RPC 限流
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	log.Printf("✅ Completed updating reserves: %d/%d pools processed successfully", successCount, count)
+	return nil
 }

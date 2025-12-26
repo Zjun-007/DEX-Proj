@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS pools (
     liquidity NUMERIC DEFAULT 0,
     sqrt_price_x96 NUMERIC DEFAULT 0,
     tick INT DEFAULT 0,
+    reserve0 NUMERIC DEFAULT 0,
+    reserve1 NUMERIC DEFAULT 0,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -132,6 +134,8 @@ COMMENT ON COLUMN pools.tick_upper IS '价格区间上限对应的tick值';
 COMMENT ON COLUMN pools.liquidity IS '池子当前的总流动性';
 COMMENT ON COLUMN pools.sqrt_price_x96 IS '当前价格的平方根，以Q96格式存储（用于精确计算）';
 COMMENT ON COLUMN pools.tick IS '当前价格对应的tick值';
+COMMENT ON COLUMN pools.reserve0 IS '池子中token0的余额（通过调用token0.balanceOf(pool)获取）';
+COMMENT ON COLUMN pools.reserve1 IS '池子中token1的余额（通过调用token1.balanceOf(pool)获取）';
 
 -- Positions table: 流动性持仓表（NFT）
 -- 存储用户通过PositionManager创建的流动性持仓，每个持仓对应一个NFT token ID

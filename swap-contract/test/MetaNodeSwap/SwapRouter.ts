@@ -42,10 +42,24 @@ describe("SwapRouter", function () {
       },
     ]);
 
+    // 部署 PositionManager 合约
+    const positionManager = await viem.deployContract("PositionManager", [
+      poolManager.address,
+    ]);
+
     // 拿到 PoolManager 合约的地址，部署 SwapRouter 合约
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,
     ]);
+
+    // 打印合约地址
+    console.log("==========================================");
+    console.log("Deployed Contract Addresses:");
+    console.log("==========================================");
+    console.log("PoolManager:", poolManager.address);
+    console.log("PositionManager:", positionManager.address);
+    console.log("SwapRouter:", swapRouter.address);
+    console.log("==========================================");
 
     // 注入流动性
     // 部署一个 LP 测试合约
@@ -98,6 +112,8 @@ describe("SwapRouter", function () {
       token0,
       token1,
       sender,
+      poolManager,
+      positionManager,
     };
   }
 
