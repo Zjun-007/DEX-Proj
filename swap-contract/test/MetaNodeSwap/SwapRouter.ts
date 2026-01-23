@@ -6,8 +6,43 @@ import { encodeSqrtRatioX96, TickMath } from "@uniswap/v3-sdk";
 describe("SwapRouter", function () {
   async function deployFixture() {
     // 部署两个测试代币
+    // TestToken 继承自 OpenZeppelin ERC20，实现了完整的 ERC20 接口：
+    // - balanceOf(address) -> uint256
+    // - transfer(address, uint256) -> bool
+    // - transferFrom(address, address, uint256) -> bool
+    // - approve(address, uint256) -> bool
+    // - allowance(address, address) -> uint256
+    // - totalSupply() -> uint256
+    // - name() -> string
+    // - symbol() -> string
+    // - decimals() -> uint8
     const tokenA = await hre.viem.deployContract("TestToken");
     const tokenB = await hre.viem.deployContract("TestToken");
+    
+    // 验证 token 实现了所有必需的 ERC20 方法
+    const [walletClient] = await hre.viem.getWalletClients();
+    const [walletAddress] = await walletClient.getAddresses();
+    
+    // 验证基本 ERC20 方法存在
+    expect(await tokenA.read.name()).to.equal("TestToken");
+    expect(await tokenA.read.symbol()).to.equal("TK");
+    expect(await tokenA.read.decimals()).to.equal(18);
+    expect(await tokenA.read.totalSupply()).to.be.a("bigint");
+    
+    // 验证 balanceOf 方法
+    const balance = await tokenA.read.balanceOf([walletAddress]);
+    expect(balance).to.be.a("bigint");
+    
+    // 验证 approve 和 allowance 方法
+    await tokenA.write.approve([walletAddress, 1000n]);
+    const allowance = await tokenA.read.allowance([walletAddress, walletAddress]);
+    expect(allowance).to.equal(1000n);
+    
+    // 同样验证 tokenB
+    expect(await tokenB.read.name()).to.equal("TestToken");
+    expect(await tokenB.read.symbol()).to.equal("TK");
+    expect(await tokenB.read.decimals()).to.equal(18);
+    
     const token0 = tokenA.address < tokenB.address ? tokenA : tokenB;
     const token1 = tokenA.address < tokenB.address ? tokenB : tokenA;
 

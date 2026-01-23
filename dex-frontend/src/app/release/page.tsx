@@ -27,10 +27,6 @@ export default function ReleasePage() {
   })
 
   // 铸币合约交互
-  // const { writeContract: mintToken, data: mintHash, isPending: isMintPending } = useWriteContract()
-  // const { isLoading: isMintConfirming, isSuccess: isMintConfirmed } = useWaitForTransactionReceipt({
-  //   hash: mintHash,
-  // })
 
   useEffect(() => {
     if (deployReceipt?.contractAddress) {
@@ -59,21 +55,6 @@ export default function ReleasePage() {
       console.error('Deployment failed:', error)
     }
   }
-
-  // const handleMint = () => {
-  //   if (!deployedAddress || !address || !mintAmount) return
-  //
-  //   try {
-  //     mintToken({
-  //       address: deployedAddress as `0x${string}`,
-  //       abi: RELEASE_CONTRACT_ABI,
-  //       functionName: 'mint',
-  //       args: [address, parseUnits('1000000', 18)], // 假设精度为 18
-  //     })
-  //   } catch (error) {
-  //     console.error('Mint failed:', error)
-  //   }
-  // }
 
   const handleAddTokenToWallet = async () => {
     if (!walletClient || !deployedAddress) return

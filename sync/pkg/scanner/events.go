@@ -56,8 +56,8 @@ func (s *Scanner) handlePoolCreated(vLog types.Log) {
 	} else {
 		// Add to cache
 		s.Pools[poolAddr] = true
-		// 更新池子的 reserve0 和 reserve1（新创建的池子可能还没有余额，但尝试更新）
-		s.updatePoolReserves(poolAddr)
+		// 从链上查询并更新池子的完整状态（sqrt_price_x96, liquidity, tick, reserve0, reserve1）
+		s.updatePoolStateFromChain(poolAddr)
 	}
 }
 
@@ -177,7 +177,21 @@ func (s *Scanner) handleMint(vLog types.Log) {
 		log.Printf("Error updating pool liquidity: %v", err)
 	}
 
-	// 3. 更新池子的 reserve0 和 reserve1
+	// 3. 更新池子的 reserve0 和 reserve1（使用 Mint 事件中的 amount0 和 amount1）
+	// 这是"笨办法"：直接使用 Mint 事件中的代币数量来更新 reserve
+	_, err = s.DB.Exec(`
+		UPDATE pools 
+		SET reserve0 = reserve0 + $1, reserve1 = reserve1 + $2
+		WHERE address = $3
+	`, amount0.String(), amount1.String(), vLog.Address.Hex())
+	if err != nil {
+		log.Printf("Error updating pool reserves from Mint event: %v", err)
+	} else {
+		log.Printf("✅ Updated pool reserves from Mint: %s (reserve0 += %s, reserve1 += %s)",
+			vLog.Address.Hex(), amount0.String(), amount1.String())
+	}
+	
+	// 4. 如果 balanceOf 可用，也尝试更新（作为验证）
 	s.updatePoolReserves(vLog.Address)
 
 	// 3. 更新 ticks 表的流动性
@@ -245,7 +259,21 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 		log.Printf("Error updating pool liquidity: %v", err)
 	}
 
-	// 3. 更新池子的 reserve0 和 reserve1
+	// 3. 更新池子的 reserve0 和 reserve1（使用 Burn 事件中的 amount0 和 amount1）
+	// 这是"笨办法"：直接使用 Burn 事件中的代币数量来更新 reserve
+	_, err = s.DB.Exec(`
+		UPDATE pools 
+		SET reserve0 = GREATEST(0, reserve0 - $1), reserve1 = GREATEST(0, reserve1 - $2)
+		WHERE address = $3
+	`, amount0.String(), amount1.String(), vLog.Address.Hex())
+	if err != nil {
+		log.Printf("Error updating pool reserves from Burn event: %v", err)
+	} else {
+		log.Printf("✅ Updated pool reserves from Burn: %s (reserve0 -= %s, reserve1 -= %s)",
+			vLog.Address.Hex(), amount0.String(), amount1.String())
+	}
+	
+	// 4. 如果 balanceOf 可用，也尝试更新（作为验证）
 	s.updatePoolReserves(vLog.Address)
 
 	// 3. 更新 ticks 表的流动性

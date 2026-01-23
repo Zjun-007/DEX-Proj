@@ -55,11 +55,11 @@ func main() {
 		log.Fatalf("Failed to initialize scanner: %v", err)
 	}
 
-	// 4. Update all pool reserves
-	fmt.Println("Starting to update reserves for all pools...")
-	if err := s.UpdateAllPoolReserves(); err != nil {
-		log.Fatalf("Failed to update pool reserves: %v", err)
+	// 4. Update all pool states (including reserves, sqrt_price_x96, tick, liquidity)
+	fmt.Println("Starting to update full state for all pools...")
+	if err := s.UpdateAllPoolStates(); err != nil {
+		log.Fatalf("Failed to update pool states: %v", err)
 	}
 
-	fmt.Println("✅ All pool reserves updated successfully!")
+	fmt.Println("✅ All pool states updated successfully!")
 }
