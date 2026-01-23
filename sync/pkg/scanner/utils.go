@@ -164,8 +164,8 @@ func (s *Scanner) insertToken(addr common.Address, symbol, name string, decimals
 	}
 }
 
-// ensurePoolExists 尝试从数据库加载池子信息，如果不存在则创建一个基本记录
-func (s *Scanner) ensurePoolExists(poolAddr common.Address) {
+// ensurePoolExists 尝试从数据库加载池子信息，如果不存在则尝试从链上创建记录
+func (s *Scanner) ensurePoolExists(poolAddr common.Address) bool {
 	// Check if pool exists in DB
 	var exists bool
 	err := s.DB.QueryRow(`
@@ -174,17 +174,25 @@ func (s *Scanner) ensurePoolExists(poolAddr common.Address) {
 
 	if err != nil {
 		log.Printf("Error checking pool existence: %v", err)
-		return
+		return false
 	}
 
 	if exists {
 		// Pool exists in DB, add to cache
 		s.Pools[poolAddr] = true
-	} else {
-		// Pool doesn't exist in DB, we can't create it without pool creation event
-		// But we can still add it to cache to process events
-		s.Pools[poolAddr] = true
+		return true
 	}
+
+	// Pool doesn't exist in DB, try to create it from chain
+	log.Printf("Pool %s not found in database, attempting to create from chain...", poolAddr.Hex())
+	if s.createPoolFromChain(poolAddr) {
+		s.Pools[poolAddr] = true
+		return true
+	}
+
+	// Failed to create pool, don't add to cache
+	log.Printf("⚠️  Failed to create pool %s from chain, skipping events for this pool", poolAddr.Hex())
+	return false
 }
 
 // updateTicksFromMint 从 Mint 事件更新 ticks 表的流动性
@@ -302,7 +310,11 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 		SELECT token0, token1 FROM pools WHERE address = $1
 	`, poolAddr.Hex()).Scan(&token0Addr, &token1Addr)
 	if err != nil {
-		log.Printf("❌ Error querying pool tokens for reserve update (pool=%s): %v", poolAddr.Hex(), err)
+		if err == sql.ErrNoRows {
+			log.Printf("⚠️  Pool %s does not exist in database, skipping reserve update", poolAddr.Hex())
+		} else {
+			log.Printf("❌ Error querying pool tokens for reserve update (pool=%s): %v", poolAddr.Hex(), err)
+		}
 		return
 	}
 
@@ -693,7 +705,7 @@ func (s *Scanner) UpdateAllPoolStates() error {
 	return nil
 }
 
-// Pool ABI 定义（用于查询 slot0）
+// Pool ABI 定义（用于查询 slot0 和其他池信息）
 var poolABI = `[
 	{
 		"constant": true,
@@ -715,6 +727,41 @@ var poolABI = `[
 		"inputs": [],
 		"name": "liquidity",
 		"outputs": [{"name": "", "type": "uint128"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "token0",
+		"outputs": [{"name": "", "type": "address"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "token1",
+		"outputs": [{"name": "", "type": "address"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "fee",
+		"outputs": [{"name": "", "type": "uint24"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "tickLower",
+		"outputs": [{"name": "", "type": "int24"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "tickUpper",
+		"outputs": [{"name": "", "type": "int24"}],
 		"type": "function"
 	}
 ]`
@@ -837,4 +884,153 @@ func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
 
 	// 4. 更新 reserves
 	s.updatePoolReserves(poolAddr)
+}
+
+// createPoolFromChain 从链上查询池信息并创建数据库记录
+func (s *Scanner) createPoolFromChain(poolAddr common.Address) bool {
+	parsedABI, err := abi.JSON(strings.NewReader(poolABI))
+	if err != nil {
+		log.Printf("Error parsing Pool ABI for pool %s: %v", poolAddr.Hex(), err)
+		return false
+	}
+
+	ctx := context.Background()
+
+	// 查询 token0
+	var token0 common.Address
+	if token0Method, ok := parsedABI.Methods["token0"]; ok {
+		data, err := parsedABI.Pack("token0")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &poolAddr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := token0Method.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if addr, ok := unpacked[0].(common.Address); ok {
+						token0 = addr
+					}
+				}
+			}
+		}
+	}
+	if token0 == (common.Address{}) {
+		log.Printf("Failed to query token0 for pool %s", poolAddr.Hex())
+		return false
+	}
+
+	// 查询 token1
+	var token1 common.Address
+	if token1Method, ok := parsedABI.Methods["token1"]; ok {
+		data, err := parsedABI.Pack("token1")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &poolAddr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := token1Method.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if addr, ok := unpacked[0].(common.Address); ok {
+						token1 = addr
+					}
+				}
+			}
+		}
+	}
+	if token1 == (common.Address{}) {
+		log.Printf("Failed to query token1 for pool %s", poolAddr.Hex())
+		return false
+	}
+
+	// 查询 fee
+	var fee int64
+	if feeMethod, ok := parsedABI.Methods["fee"]; ok {
+		data, err := parsedABI.Pack("fee")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &poolAddr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := feeMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if f, ok := unpacked[0].(*big.Int); ok {
+						fee = f.Int64()
+					} else if f, ok := unpacked[0].(uint32); ok {
+						fee = int64(f)
+					}
+				}
+			}
+		}
+	}
+
+	// 查询 tickLower
+	var tickLower int32
+	if tickLowerMethod, ok := parsedABI.Methods["tickLower"]; ok {
+		data, err := parsedABI.Pack("tickLower")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &poolAddr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := tickLowerMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if t, ok := unpacked[0].(int32); ok {
+						tickLower = t
+					} else if t, ok := unpacked[0].(*big.Int); ok {
+						tickLower = int32(t.Int64())
+					}
+				}
+			}
+		}
+	}
+
+	// 查询 tickUpper
+	var tickUpper int32
+	if tickUpperMethod, ok := parsedABI.Methods["tickUpper"]; ok {
+		data, err := parsedABI.Pack("tickUpper")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &poolAddr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := tickUpperMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					if t, ok := unpacked[0].(int32); ok {
+						tickUpper = t
+					} else if t, ok := unpacked[0].(*big.Int); ok {
+						tickUpper = int32(t.Int64())
+					}
+				}
+			}
+		}
+	}
+
+	// 确保代币存在
+	s.ensureToken(token0)
+	s.ensureToken(token1)
+
+	// 插入池记录
+	_, err = s.DB.Exec(`
+		INSERT INTO pools (address, token0, token1, fee, tick_lower, tick_upper, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (address) DO NOTHING
+	`, poolAddr.Hex(), token0.Hex(), token1.Hex(), fee, tickLower, tickUpper, time.Now())
+
+	if err != nil {
+		log.Printf("Error creating pool from chain: %v", err)
+		return false
+	}
+
+	log.Printf("✅ Created pool from chain: %s (token0=%s, token1=%s, fee=%d)", 
+		poolAddr.Hex(), token0.Hex(), token1.Hex(), fee)
+
+	// 更新池的完整状态
+	s.updatePoolStateFromChain(poolAddr)
+
+	return true
 }

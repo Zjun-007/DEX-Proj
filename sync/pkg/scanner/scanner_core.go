@@ -125,7 +125,7 @@ func (s *Scanner) Run() {
 		}
 
 		// Sync in chunks
-		end := s.Current + 1000
+		end := s.Current + 10
 		if end > latestBlock {
 			end = latestBlock
 		}
@@ -190,30 +190,57 @@ func (s *Scanner) scanRange(start, end uint64) error {
 		case SigSwap:
 			// If pool is unknown, try to add it (might have been created before scanner started)
 			if !s.Pools[vLog.Address] {
-				s.ensurePoolExists(vLog.Address)
+				if !s.ensurePoolExists(vLog.Address) {
+					// Failed to create pool, skip this swap event
+					log.Printf("⚠️  Skipping Swap event for unknown pool: %s", vLog.Address.Hex())
+					continue
+				}
 			}
-			if s.Pools[vLog.Address] {
-				s.handleSwap(vLog)
-				eventCount++
+			// Verify pool exists in DB before processing
+			var exists bool
+			err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM pools WHERE address = $1)", vLog.Address.Hex()).Scan(&exists)
+			if err != nil || !exists {
+				log.Printf("⚠️  Pool %s does not exist in database, skipping Swap event", vLog.Address.Hex())
+				continue
 			}
+			s.handleSwap(vLog)
+			eventCount++
 		case SigMint:
 			// If pool is unknown, try to add it
 			if !s.Pools[vLog.Address] {
-				s.ensurePoolExists(vLog.Address)
+				if !s.ensurePoolExists(vLog.Address) {
+					// Failed to create pool, skip this mint event
+					log.Printf("⚠️  Skipping Mint event for unknown pool: %s", vLog.Address.Hex())
+					continue
+				}
 			}
-			if s.Pools[vLog.Address] {
-				s.handleMint(vLog)
-				eventCount++
+			// Verify pool exists in DB before processing
+			var exists bool
+			err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM pools WHERE address = $1)", vLog.Address.Hex()).Scan(&exists)
+			if err != nil || !exists {
+				log.Printf("⚠️  Pool %s does not exist in database, skipping Mint event", vLog.Address.Hex())
+				continue
 			}
+			s.handleMint(vLog)
+			eventCount++
 		case SigBurn:
 			// If pool is unknown, try to add it
 			if !s.Pools[vLog.Address] {
-				s.ensurePoolExists(vLog.Address)
+				if !s.ensurePoolExists(vLog.Address) {
+					// Failed to create pool, skip this burn event
+					log.Printf("⚠️  Skipping Burn event for unknown pool: %s", vLog.Address.Hex())
+					continue
+				}
 			}
-			if s.Pools[vLog.Address] {
-				s.handleBurn(vLog)
-				eventCount++
+			// Verify pool exists in DB before processing
+			var exists bool
+			err := s.DB.QueryRow("SELECT EXISTS(SELECT 1 FROM pools WHERE address = $1)", vLog.Address.Hex()).Scan(&exists)
+			if err != nil || !exists {
+				log.Printf("⚠️  Pool %s does not exist in database, skipping Burn event", vLog.Address.Hex())
+				continue
 			}
+			s.handleBurn(vLog)
+			eventCount++
 		case SigTransfer:
 			// Handle PositionManager NFT Transfer events (mint/burn)
 			if vLog.Address == positionManagerAddr && len(vLog.Topics) >= 4 {
