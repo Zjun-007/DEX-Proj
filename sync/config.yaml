@@ -19,8 +19,8 @@ Database:
 
 
 RPC:
-  Url: https://sepolia.infura.io/v3/d8edebd1de8242d998a1405b6932ab33
-  StartBlock: 0
+  Url: https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33
+  StartBlock: 	8345000
 
 # Contracts:
 #   PoolManager: 0xddC12b3F9F7C91C79DA7433D8d212FB78d609f7B
