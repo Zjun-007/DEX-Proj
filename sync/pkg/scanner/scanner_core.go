@@ -184,8 +184,8 @@ func (s *Scanner) scanRange(start, end uint64) error {
 				eventCount++
 			} else {
 				// Still handle it, might be from a different deployment
-				s.handlePoolCreated(vLog)
-				eventCount++
+				// s.handlePoolCreated(vLog)
+				// eventCount++
 			}
 		case SigSwap:
 			// If pool is unknown, try to add it (might have been created before scanner started)

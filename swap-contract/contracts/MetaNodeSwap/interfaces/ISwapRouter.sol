@@ -20,7 +20,7 @@ interface ISwapRouter is ISwapCallback {
         address recipient;
         uint256 deadline;
         uint256 amountIn;
-        uint256 amountOutMinimum;
+        uint256 amountOutMinimum; // 最小输出数量
         uint160 sqrtPriceLimitX96;
     }
 

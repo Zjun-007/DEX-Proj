@@ -13,8 +13,11 @@ import "./interfaces/IPositionManager.sol";
 import "./interfaces/IPool.sol";
 import "./interfaces/IPoolManager.sol";
 
+/// @title PositionManager
+/// @notice 头寸管理合约：将「流动性头寸」铸成 ERC721 NFT，LP 通过 mint 注入流动性获得 NFT，通过 burn 撤出流动性、通过 collect 领取手续费与退出代币。
+/// @dev 实际流动性在 Pool 中，本合约以 NFT 持有者为 owner 代理与 Pool 交互；实现 IMintCallback，在 Pool.mint 回调中从 payer 转入 token0/token1。
 contract PositionManager is IPositionManager, ERC721 {
-    // 保存 PoolManager 合约地址
+    /// @notice PoolManager 地址，用于根据 (token0, token1, index) 解析池子并执行 mint/burn/collect。
     IPoolManager public poolManager;
 
     /// @dev The ID of the next token that will be minted. Skips 0
@@ -27,7 +30,7 @@ contract PositionManager is IPositionManager, ERC721 {
     // 用一个 mapping 来存放所有 Position 的信息
     mapping(uint256 => PositionInfo) public positions;
 
-    // 获取全部的 Position 信息
+    /// @notice 返回当前合约内所有已铸造头寸的元数据（id、owner、代币对、区间、流动性、待领手续费等），用于前端展示或批量查询。
     function getAllPositions()
         external
         view
@@ -54,6 +57,12 @@ contract PositionManager is IPositionManager, ERC721 {
         _;
     }
 
+    /// @notice 在指定池子中按期望的 amount0/amount1 计算并注入流动性，铸造一枚 NFT 给 recipient，代表该头寸；调用前需对 token0、token1 授权足够额度。
+    /// @param params 包含 token0、token1、index、数量期望、recipient、deadline 等
+    /// @return positionId 新铸造的 NFT tokenId（即头寸 ID）
+    /// @return liquidity 本次注入的流动性数量
+    /// @return amount0 实际使用的 token0 数量
+    /// @return amount1 实际使用的 token1 数量
     function mint(
         MintParams calldata params
     )
@@ -137,6 +146,10 @@ contract PositionManager is IPositionManager, ERC721 {
         _;
     }
 
+    /// @notice 撤销指定头寸的全部流动性：从池子 burn 对应 liquidity，应得 token0/token1 与未领手续费一并记入该头寸的 tokensOwed，需后续调用 collect 取回；若流动性为 0 且已领完，collect 时会销毁 NFT。
+    /// @param positionId NFT tokenId（头寸 ID）
+    /// @return amount0 本次撤出对应的 token0 数量（已累加到 tokensOwed，未实际转出）
+    /// @return amount1 本次撤出对应的 token1 数量（已累加到 tokensOwed，未实际转出）
     function burn(
         uint256 positionId
     )
@@ -196,6 +209,11 @@ contract PositionManager is IPositionManager, ERC721 {
         position.liquidity = 0;
     }
 
+    /// @notice 领取指定头寸的 tokensOwed0/tokensOwed1（手续费 + burn 应退代币）到 recipient；若该头寸流动性已为 0 且领完则销毁对应 NFT。
+    /// @param positionId 头寸 NFT 的 tokenId
+    /// @param recipient 接收代币的地址
+    /// @return amount0 实际转出的 token0 数量
+    /// @return amount1 实际转出的 token1 数量
     function collect(
         uint256 positionId,
         address recipient
@@ -229,6 +247,7 @@ contract PositionManager is IPositionManager, ERC721 {
         }
     }
 
+    /// @notice Pool.mint 的回调：从 data 解码出 token0、token1、index、payer，校验调用方为合法池子后，从 payer 向 Pool 转入 amount0/amount1；用户须已对 PositionManager 授权。
     function mintCallback(
         uint256 amount0,
         uint256 amount1,

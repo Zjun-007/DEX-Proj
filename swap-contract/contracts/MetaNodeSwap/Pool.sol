@@ -15,6 +15,9 @@ import "./libraries/FixedPoint128.sol";
 import "./interfaces/IPool.sol";
 import "./interfaces/IFactory.sol";
 
+/// @title Pool
+/// @notice 单一流动性池：对应一个代币对在一个固定价格区间 [tickLower, tickUpper] 内的流动性，支持在该区间内做市与兑换。
+/// @dev 采用集中流动性（Concentrated Liquidity）：当前价格必须在区间内才有有效流动性；提供 mint/burn/swap/collect 等核心操作。
 contract Pool is IPool {
     using SafeCast for uint256;
     using LowGasSafeMath for int256;
@@ -94,6 +97,8 @@ contract Pool is IPool {
         ).parameters();
     }
 
+    /// @notice 初始化池子当前价格（仅可调用一次）。价格必须落在 [tickLower, tickUpper) 内，否则无法激活流动性。
+    /// @param sqrtPriceX96_ 当前价格的平方根，Q64.96 格式
     function initialize(uint160 sqrtPriceX96_) external override {
         require(sqrtPriceX96 == 0, "INITIALIZED");
         // 通过价格获取 tick，判断 tick 是否在 tickLower 和 tickUpper 之间
@@ -188,6 +193,12 @@ contract Pool is IPool {
         return abi.decode(data, (uint256));
     }
 
+    /// @notice 增加流动性：按给定 liquidity 数量向池子注入 token0/token1，并结算至调用前的手续费；由 PositionManager 等外围合约调用，通过 data 回调完成代币转入。
+    /// @param recipient 流动性归属地址（position 的 owner）
+    /// @param amount 增加的流动性数量
+    /// @param data 回调用数据（如 token0/token1/index/payer），用于 mintCallback 中从用户转入代币
+    /// @return amount0 本次需要转入的 token0 数量
+    /// @return amount1 本次需要转入的 token1 数量
     function mint(
         address recipient,
         uint128 amount,
@@ -219,6 +230,12 @@ contract Pool is IPool {
         emit Mint(msg.sender, recipient, amount, amount0, amount1);
     }
 
+    /// @notice 领取已积累的手续费或 burn 时退出的代币；从 position 的 tokensOwed0/tokensOwed1 中转出至 recipient。
+    /// @param recipient 接收代币的地址
+    /// @param amount0Requested 希望领取的 token0 数量（实际不超过 tokensOwed0）
+    /// @param amount1Requested 希望领取的 token1 数量（实际不超过 tokensOwed1）
+    /// @return amount0 实际转出的 token0 数量
+    /// @return amount1 实际转出的 token1 数量
     function collect(
         address recipient,
         uint128 amount0Requested,
@@ -247,6 +264,10 @@ contract Pool is IPool {
         emit Collect(msg.sender, recipient, amount0, amount1);
     }
 
+    /// @notice 减少流动性：销毁指定数量的 liquidity，并按当前价格计算应退的 token0/token1，记入 position 的 tokensOwed，需后续通过 collect 提取。
+    /// @param amount 要销毁的流动性数量
+    /// @return amount0 本次应退的 token0 数量（已加入 tokensOwed）
+    /// @return amount1 本次应退的 token1 数量（已加入 tokensOwed）
     function burn(
         uint128 amount
     ) external override returns (uint256 amount0, uint256 amount1) {
@@ -297,6 +318,14 @@ contract Pool is IPool {
         uint256 feeAmount;
     }
 
+    /// @notice 在池子内执行一次兑换：按指定输入/输出数量与价格限制更新池子价格并收取手续费，通过回调转入输入代币、向 recipient 转出输出代币。
+    /// @param recipient 接收输出代币的地址
+    /// @param zeroForOne true 表示用 token0 换 token1，false 表示用 token1 换 token0
+    /// @param amountSpecified 指定数量：>0 表示精确输入（输入 token 数量），<0 表示精确输出（输出 token 数量）
+    /// @param sqrtPriceLimitX96 价格边界，防止滑点过大
+    /// @param data 回调数据，供 SwapRouter 等识别 payer 并执行 transferFrom
+    /// @return amount0 本次兑换导致的 token0 变化（正为流入、负为流出）
+    /// @return amount1 本次兑换导致的 token1 变化（正为流入、负为流出）
     function swap(
         address recipient,
         bool zeroForOne,
