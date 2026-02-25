@@ -70,25 +70,25 @@ export default function LiquidityManager() {
 
   // 获取代币信息
   const { data: token0Data } = useReadContracts({
-    contracts: selectedToken0Address && step !== 'select' ? [
+    contracts: selectedToken0Address ? [
       { address: selectedToken0Address as `0x${string}`, abi: ERC20_ABI, functionName: 'symbol' as const },
       { address: selectedToken0Address as `0x${string}`, abi: ERC20_ABI, functionName: 'name' as const },
       { address: selectedToken0Address as `0x${string}`, abi: ERC20_ABI, functionName: 'decimals' as const },
     ] : [],
-    query: { enabled: !!selectedToken0Address && step !== 'select' }
+    query: { enabled: !!selectedToken0Address }
   })
 
   const { data: token1Data } = useReadContracts({
-    contracts: selectedToken1Address && step !== 'select' ? [
+    contracts: selectedToken1Address ? [
       { address: selectedToken1Address as `0x${string}`, abi: ERC20_ABI, functionName: 'symbol' as const },
       { address: selectedToken1Address as `0x${string}`, abi: ERC20_ABI, functionName: 'name' as const },
       { address: selectedToken1Address as `0x${string}`, abi: ERC20_ABI, functionName: 'decimals' as const },
     ] : [],
-    query: { enabled: !!selectedToken1Address && step !== 'select' }
+    query: { enabled: !!selectedToken1Address }
   })
 
   useEffect(() => {
-    if (selectedToken0Address && token0Data && step !== 'select') {
+    if (selectedToken0Address && token0Data) {
       const [symbol, name, decimals] = token0Data
       if (symbol?.status === 'success' && name?.status === 'success' && decimals?.status === 'success') {
         setToken0({
@@ -102,10 +102,10 @@ export default function LiquidityManager() {
         if (known) setToken0(known)
       }
     }
-  }, [selectedToken0Address, token0Data, step])
+  }, [selectedToken0Address, token0Data])
 
   useEffect(() => {
-    if (selectedToken1Address && token1Data && step !== 'select') {
+    if (selectedToken1Address && token1Data) {
       const [symbol, name, decimals] = token1Data
       if (symbol?.status === 'success' && name?.status === 'success' && decimals?.status === 'success') {
         setToken1({
@@ -119,7 +119,7 @@ export default function LiquidityManager() {
         if (known) setToken1(known)
       }
     }
-  }, [selectedToken1Address, token1Data, step])
+  }, [selectedToken1Address, token1Data])
 
   // 获取代币余额
   const { data: token0Balance } = useBalance({
@@ -592,6 +592,7 @@ export default function LiquidityManager() {
                   key={token.address}
                   onClick={() => {
                     onSelect(token)
+                    // alert(token.address)
                     setIsOpen(false)
                   }}
                   disabled={token.address === otherToken.address}
@@ -670,10 +671,13 @@ export default function LiquidityManager() {
               className="flex-1 px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <TokenSelector
-              selectedToken={tokenList[0]}
-              onSelect={(token) => setSelectedToken0Address(token.address)}
+              selectedToken={token0 || tokenList[0]}
+              onSelect={(token) => {
+                setSelectedToken0Address(token.address)
+                setToken0(token)
+              }}
               label="快速选择"
-              otherToken={tokenList[1]}
+              otherToken={token1 || tokenList[1]}
             />
           </div>
         </div>
@@ -692,10 +696,13 @@ export default function LiquidityManager() {
               className="flex-1 px-3 py-2 bg-background border border-border rounded-lg text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
             />
             <TokenSelector
-              selectedToken={tokenList[1]}
-              onSelect={(token) => setSelectedToken1Address(token.address)}
+              selectedToken={token1 || tokenList[1]}
+              onSelect={(token) => {
+                setSelectedToken1Address(token.address)
+                setToken1(token)
+              }}
               label="快速选择"
-              otherToken={tokenList[0]}
+              otherToken={token0 || tokenList[0]}
             />
           </div>
         </div>

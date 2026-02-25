@@ -46,8 +46,38 @@ describe("SwapRouter", function () {
     const token0 = tokenA.address < tokenB.address ? tokenA : tokenB;
     const token1 = tokenA.address < tokenB.address ? tokenB : tokenA;
 
-    // 部署一个 PoolManager 合约
-    const poolManager = await viem.deployContract("PoolManager");
+    const useExistingContracts =
+      !!process.env.POOL_MANAGER_ADDRESS &&
+      !!process.env.POSITION_MANAGER_ADDRESS &&
+      !!process.env.SWAP_ROUTER_ADDRESS;
+
+    let poolManager: Awaited<ReturnType<typeof viem.deployContract<"PoolManager">>>;
+    let positionManager: Awaited<ReturnType<typeof viem.deployContract<"PositionManager">>>;
+    let swapRouter: Awaited<ReturnType<typeof viem.deployContract<"SwapRouter">>>;
+
+    if (useExistingContracts) {
+      poolManager = (await hre.viem.getContractAt(
+        "PoolManager",
+        process.env.POOL_MANAGER_ADDRESS as `0x${string}`
+      )) as typeof poolManager;
+      positionManager = (await hre.viem.getContractAt(
+        "PositionManager",
+        process.env.POSITION_MANAGER_ADDRESS as `0x${string}`
+      )) as typeof positionManager;
+      swapRouter = (await hre.viem.getContractAt(
+        "SwapRouter",
+        process.env.SWAP_ROUTER_ADDRESS as `0x${string}`
+      )) as typeof swapRouter;
+      console.log("使用已部署合约地址");
+    } else {
+      poolManager = await viem.deployContract("PoolManager");
+      positionManager = await viem.deployContract("PositionManager", [
+        poolManager.address,
+      ]);
+      swapRouter = await viem.deployContract("SwapRouter", [
+        poolManager.address,
+      ]);
+    }
 
     // 初始化池子的价格上下限
     const tickLower = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(1, 1));
@@ -77,19 +107,9 @@ describe("SwapRouter", function () {
       },
     ]);
 
-    // 部署 PositionManager 合约
-    const positionManager = await viem.deployContract("PositionManager", [
-      poolManager.address,
-    ]);
-
-    // 拿到 PoolManager 合约的地址，部署 SwapRouter 合约
-    const swapRouter = await viem.deployContract("SwapRouter", [
-      poolManager.address,
-    ]);
-
     // 打印合约地址
     console.log("==========================================");
-    console.log("Deployed Contract Addresses:");
+    console.log("Contract Addresses:");
     console.log("==========================================");
     console.log("PoolManager:", poolManager.address);
     console.log("PositionManager:", positionManager.address);
