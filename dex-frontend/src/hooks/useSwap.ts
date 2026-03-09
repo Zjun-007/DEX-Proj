@@ -142,6 +142,7 @@ export function useSwap() {
     if (!address) {
       throw new Error('Wallet not connected')
     }
+    // NODEJS环境 window是 undefined
 
     const tokenIn = Object.values(TOKENS).find(t => t.address === params.tokenIn)
     const tokenOut = Object.values(TOKENS).find(t => t.address === params.tokenOut)
@@ -160,6 +161,7 @@ export function useSwap() {
 
     const amountOutWei = parseUnits(quote.amountOut, tokenOut.decimals)
     const minAmountOut = amountOutWei * BigInt(Math.floor((100 - params.slippage) * 100)) / BigInt(10000)
+    // decimals 18
 
     // 检查是否是原生ETH交易
     const isNativeTokenIn = 'isNative' in tokenIn && tokenIn.isNative

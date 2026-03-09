@@ -152,6 +152,12 @@ func (s *Scanner) scanRange(start, end uint64) error {
 		ToBlock:   big.NewInt(int64(end)),
 	}
 
+	query.Addresses = []common.Address{
+		common.HexToAddress(s.Config.Contracts.PoolManager),
+		common.HexToAddress(s.Config.Contracts.PositionManager),
+		common.HexToAddress(s.Config.Contracts.SwapRouter),
+	}
+
 	// 使用 Topics 过滤事件签名（高效的方式）
 	query.Topics = [][]common.Hash{
 		{SigPoolCreated, SigSwap, SigMint, SigBurn, SigTransfer},

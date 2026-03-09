@@ -16,8 +16,8 @@ const QUOTER_ABI = parseAbi([
 // Helper to find the best pool for a pair
 async function findBestPool(tokenIn: string, tokenOut: string) {
   // Normalize addresses to lowercase for consistent querying
-  const tIn = tokenIn.toLowerCase();
-  const tOut = tokenOut.toLowerCase();
+  const tIn = tokenIn.toLowerCase(); // 0x55555555AB555555555555555555555555555555 => 0x55555555ab555555555555555555555555555555
+  const tOut = tokenOut.toLowerCase(); // 0x55555555AB555555555555555555555555555555 => 0x55555555ab555555555555555555555555555555
 
   // Query Supabase for pools containing both tokens
   // We use ilike or simple lowercase comparison if DB stores lowercase

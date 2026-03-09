@@ -132,6 +132,8 @@ export default function SwapInterface() {
     }, 500) // 防抖 500ms
     return () => clearTimeout(timer)
   }, [fromAmount, fromToken.address, toToken.address, slippage, updateQuote]) // 直接使用基础依赖项
+  // 1 ETH <==> 2000USDT slippage = 1%
+  // 1 ETH 至少兑换出来 2000 * (1 - 0.01) = 1980USDT
 
   const handleFromAmountChange = (value: string) => {
     const parsed = parseInputAmount(value)
