@@ -8,7 +8,7 @@ export const config = getDefaultConfig({
   projectId: process.env.NEXT_PUBLIC_WALLET_CONNECT_PROJECT_ID || 'YOUR_PROJECT_ID', // 可选，用于 WalletConnect
   chains: [sepolia],
   transports: {
-    [sepolia.id]: http('https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33'),
+    [sepolia.id]: http(process.env.SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l'),
   },
   ssr: true, // 如果你的 dApp 使用服务器端渲染 (SSR)
 })

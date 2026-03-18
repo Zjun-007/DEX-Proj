@@ -14,13 +14,14 @@ Database:
   Name: postgres
 
 # Infura:
-#   Url: https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33
+#   Url: https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l
 #   StartBlock: 8340000
 
 
 RPC:
-  Url: https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33
-  StartBlock: 	10174600 
+  Url: https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l
+  StartBlock: 	10433000
+ 
 
 # Contracts:
 #   PoolManager: 0xddC12b3F9F7C91C79DA7433D8d212FB78d609f7B
@@ -29,10 +30,9 @@ RPC:
 
 
 Contracts:
-  PoolManager: 0xddC12b3F9F7C91C79DA7433D8d212FB78d609f7B
-  PositionManager: 0xbe766Bf20eFfe431829C5d5a2744865974A0B610
-  SwapRouter: 0xD2c220143F5784b3bD84ae12747d97C8A36CeCB2
-
+  PoolManager: 0x4D328FF423E081115d62c3Ac7213C4cb36dbDd3C
+  PositionManager: 0x34E7f4040d3BF3add26857D23683DFb232883406
+  SwapRouter: 0xe97cD3FCb30595fAC93679Fd3E54379A3B387337
 
 
 # Tokens:

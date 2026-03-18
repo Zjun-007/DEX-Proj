@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server'
 import { createPublicClient, http } from 'viem'
 import { sepolia } from 'viem/chains'
-import { CONTRACTS } from '@/lib/constants'
+import { CONTRACTS, toChainTokenAddress } from '@/lib/constants'
 import { POOL_MANAGER_ABI } from '@/lib/contracts'
 
 // 创建公共客户端连接
 const client = createPublicClient({
   chain: sepolia,
-  transport: http('https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33'),
+  transport: http(process.env.SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l'),
 })
 
 export async function POST(request: Request) {
@@ -23,9 +23,12 @@ export async function POST(request: Request) {
       )
     }
 
+    const actualToken0 = toChainTokenAddress(token0)
+    const actualToken1 = toChainTokenAddress(token1)
+
     // 确保token0地址小于token1地址（Uniswap V4的要求）
-    const sortedToken0 = BigInt(token0) < BigInt(token1) ? token0 : token1
-    const sortedToken1 = BigInt(token0) < BigInt(token1) ? token1 : token0
+    const sortedToken0 = BigInt(actualToken0) < BigInt(actualToken1) ? actualToken0 : actualToken1
+    const sortedToken1 = BigInt(actualToken0) < BigInt(actualToken1) ? actualToken1 : actualToken0
 
     // 获取所有池子
     const poolsData = await client.readContract({
@@ -39,6 +42,7 @@ export async function POST(request: Request) {
       token0: string;
       token1: string;
       index: number;
+      fee: number;
     }
     
     const pools = (poolsData as unknown) as PoolInfo[]
@@ -46,7 +50,8 @@ export async function POST(request: Request) {
     // 查找匹配的池子
     const matchingPool = pools.find(p => {
       return p.token0.toLowerCase() === sortedToken0.toLowerCase() && 
-             p.token1.toLowerCase() === sortedToken1.toLowerCase()
+             p.token1.toLowerCase() === sortedToken1.toLowerCase() &&
+             Number(p.fee) === Number(fee)
     })
     
     if (matchingPool) {

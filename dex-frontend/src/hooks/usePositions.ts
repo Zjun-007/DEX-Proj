@@ -1,10 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useReadContract, useAccount } from 'wagmi'
-import { formatUnits } from 'viem'
-import { contractConfig } from '@/lib/contracts'
-import { TOKENS } from '@/lib/constants'
+import { useState, useEffect, useCallback } from 'react'
+import { useAccount } from 'wagmi'
+import { supabase } from '@/lib/supabase'
 
 export interface PositionInfo {
   id: string
@@ -33,20 +31,33 @@ export interface PositionInfo {
   priceRange: string
 }
 
-interface RawPositionData {
-  id: string | bigint
+interface SupabasePositionRow {
+  id: string | number
   owner: string
+  pool_address: string
   token0: string
   token1: string
-  index: number
-  fee: number
-  liquidity: string | bigint
-  tickLower: number
-  tickUpper: number
-  tokensOwed0: string | bigint
-  tokensOwed1: string | bigint
-  feeGrowthInside0LastX128: string | bigint
-  feeGrowthInside1LastX128: string | bigint
+  tick_lower: number
+  tick_upper: number
+  liquidity: string
+  tokens_owed0: string
+  tokens_owed1: string
+  fee_growth_inside0_last_x128: string
+  fee_growth_inside1_last_x128: string
+  token0_data?: {
+    symbol?: string
+    name?: string
+    decimals?: number
+  } | null
+  token1_data?: {
+    symbol?: string
+    name?: string
+    decimals?: number
+  } | null
+  pool_data?: {
+    fee?: number
+    tick?: number
+  } | null
 }
 
 // Tick 转价格的简化计算（实际项目中需要使用精确的数学库）
@@ -60,106 +71,113 @@ export const usePositions = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // 获取所有头寸
-  const { data: positionsData, isLoading: positionsLoading, error: positionsError } = useReadContract({
-    ...contractConfig.positionManager,
-    functionName: 'getAllPositions',
-    query: {
-      enabled: isConnected,
-    },
-  })
-
-  // 处理头寸数据
-  useEffect(() => {
-    if (positionsData && Array.isArray(positionsData) && address) {
-      try {
-        const processedPositions = (positionsData as RawPositionData[])
-          .filter((position) => position.owner.toLowerCase() === address.toLowerCase()) // 只显示当前用户的头寸
-          .map((position) => {
-            // 获取代币信息
-            const getTokenInfo = (tokenAddress: string) => {
-              const token = Object.values(TOKENS).find(
-                t => t.address.toLowerCase() === tokenAddress.toLowerCase()
-              )
-              return token || { symbol: 'UNKNOWN', name: 'Unknown Token', decimals: 18 }
-            }
-
-            const token0Info = getTokenInfo(position.token0)
-            const token1Info = getTokenInfo(position.token1)
-
-            // 格式化流动性和费用
-            const liquidity = formatUnits(BigInt(position.liquidity || '0'), 18)
-            const tokensOwed0 = formatUnits(BigInt(position.tokensOwed0 || '0'), token0Info.decimals)
-            const tokensOwed1 = formatUnits(BigInt(position.tokensOwed1 || '0'), token1Info.decimals)
-
-            // 计算费率百分比
-            const feePercent = (position.fee / 10000).toFixed(2) + '%'
-
-            // 计算价格范围
-            const priceLower = tickToPrice(position.tickLower)
-            const priceUpper = tickToPrice(position.tickUpper)
-            const priceRange = `${priceLower.toFixed(4)} - ${priceUpper.toFixed(4)}`
-
-            // 判断是否在范围内（简化版本，实际需要获取当前池子价格）
-            const status: 'in-range' | 'out-of-range' = parseFloat(liquidity) > 0 ? 'in-range' : 'out-of-range'
-
-            // 模拟流动性价值（实际项目中需要从价格预言机获取）
-            const liquidityValueNum = parseFloat(liquidity) * 1000 // 简化计算
-            const liquidityValue = liquidityValueNum >= 1000 
-              ? `$${(liquidityValueNum / 1000).toFixed(2)}K`
-              : `$${liquidityValueNum.toFixed(2)}`
-
-            // 计算总费用价值
-            const totalFeesNum = parseFloat(tokensOwed0) + parseFloat(tokensOwed1)
-            const totalFeesValue = `$${totalFeesNum.toFixed(2)}`
-
-            return {
-              id: position.id.toString(),
-              owner: position.owner,
-              token0: position.token0,
-              token1: position.token1,
-              index: position.index,
-              fee: position.fee,
-              liquidity,
-              tickLower: position.tickLower,
-              tickUpper: position.tickUpper,
-              tokensOwed0,
-              tokensOwed1,
-              feeGrowthInside0LastX128: position.feeGrowthInside0LastX128.toString(),
-              feeGrowthInside1LastX128: position.feeGrowthInside1LastX128.toString(),
-              token0Symbol: token0Info.symbol,
-              token1Symbol: token1Info.symbol,
-              token0Name: token0Info.name,
-              token1Name: token1Info.name,
-              pair: `${token0Info.symbol}/${token1Info.symbol}`,
-              feePercent,
-              liquidityValue,
-              totalFeesValue,
-              status,
-              priceRange,
-            }
-          })
-
-        setPositions(processedPositions)
-        setError(null)
-      } catch (err) {
-        console.error('处理头寸数据时出错:', err)
-        setError('处理头寸数据失败')
-      }
-    } else if (!address) {
+  const loadPositions = useCallback(async () => {
+    if (!isConnected || !address) {
       setPositions([])
+      setError(null)
+      setLoading(false)
+      return
     }
-    setLoading(positionsLoading)
-  }, [positionsData, positionsLoading, address])
 
-  // 处理错误
-  useEffect(() => {
-    if (positionsError) {
-      console.error('获取头寸数据出错:', positionsError)
-      setError('获取头寸数据失败')
+    setLoading(true)
+
+    try {
+      const { data, error: queryError } = await supabase
+        .from('positions')
+        .select(`
+          id,
+          owner,
+          pool_address,
+          token0,
+          token1,
+          tick_lower,
+          tick_upper,
+          liquidity,
+          tokens_owed0,
+          tokens_owed1,
+          fee_growth_inside0_last_x128,
+          fee_growth_inside1_last_x128,
+          token0_data:tokens!token0(symbol, name, decimals),
+          token1_data:tokens!token1(symbol, name, decimals),
+          pool_data:pools!pool_address(fee, tick)
+        `)
+        .filter('owner', 'ilike', address)
+        .order('updated_at', { ascending: false })
+
+      if (queryError) {
+        throw queryError
+      }
+
+      const processedPositions = ((data || []) as SupabasePositionRow[]).map((position) => {
+        const token0Info = position.token0_data || { symbol: 'UNK', name: 'Unknown Token', decimals: 18 }
+        const token1Info = position.token1_data || { symbol: 'UNK', name: 'Unknown Token', decimals: 18 }
+
+        const liquidity = position.liquidity?.toString?.() || '0'
+        const tokensOwed0 = position.tokens_owed0?.toString?.() || '0'
+        const tokensOwed1 = position.tokens_owed1?.toString?.() || '0'
+
+        const fee = Number(position.pool_data?.fee || 0)
+        const feePercent = fee ? `${(fee / 10000).toFixed(2)}%` : '--'
+
+        const priceLower = tickToPrice(position.tick_lower)
+        const priceUpper = tickToPrice(position.tick_upper)
+        const priceRange = `${priceLower.toFixed(4)} - ${priceUpper.toFixed(4)}`
+
+        const currentTick = Number(position.pool_data?.tick ?? position.tick_lower - 1)
+        const status: 'in-range' | 'out-of-range' =
+          currentTick >= position.tick_lower && currentTick <= position.tick_upper && Number(liquidity) > 0
+            ? 'in-range'
+            : 'out-of-range'
+
+        const liquidityNum = Number(liquidity)
+        const liquidityValue = liquidityNum >= 1000
+          ? `$${(liquidityNum / 1000).toFixed(2)}K`
+          : `$${liquidityNum.toFixed(2)}`
+
+        const totalFeesNum = Number(tokensOwed0) + Number(tokensOwed1)
+        const totalFeesValue = `$${totalFeesNum.toFixed(2)}`
+
+        return {
+          id: String(position.id),
+          owner: position.owner,
+          token0: position.token0,
+          token1: position.token1,
+          index: 0,
+          fee,
+          liquidity,
+          tickLower: position.tick_lower,
+          tickUpper: position.tick_upper,
+          tokensOwed0,
+          tokensOwed1,
+          feeGrowthInside0LastX128: position.fee_growth_inside0_last_x128?.toString?.() || '0',
+          feeGrowthInside1LastX128: position.fee_growth_inside1_last_x128?.toString?.() || '0',
+          token0Symbol: token0Info.symbol || 'UNK',
+          token1Symbol: token1Info.symbol || 'UNK',
+          token0Name: token0Info.name || 'Unknown Token',
+          token1Name: token1Info.name || 'Unknown Token',
+          pair: `${token0Info.symbol || 'UNK'}/${token1Info.symbol || 'UNK'}`,
+          feePercent,
+          liquidityValue,
+          totalFeesValue,
+          status,
+          priceRange,
+        }
+      })
+
+      setPositions(processedPositions)
+      setError(null)
+    } catch (err) {
+      console.error('获取头寸数据出错:', err)
+      setPositions([])
+      setError(err instanceof Error ? err.message : '获取头寸数据失败')
+    } finally {
       setLoading(false)
     }
-  }, [positionsError])
+  }, [address, isConnected])
+
+  useEffect(() => {
+    loadPositions()
+  }, [loadPositions])
 
   // 计算统计数据
   const stats = {
@@ -180,9 +198,6 @@ export const usePositions = () => {
     loading,
     error,
     stats,
-    refetch: () => {
-      setLoading(true)
-      // 重新获取数据的逻辑会自动触发，因为 useReadContract 会监听变化
-    },
+    refetch: loadPositions,
   }
 } 

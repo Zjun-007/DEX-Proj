@@ -18,6 +18,7 @@ describe("PositionManager", function () {
     const [owner] = await hre.viem.getWalletClients();
     const [sender] = await owner.getAddresses();
 
+    // 创建了一个 Token0 和 Token1 的池子，价格范围是 1 到 40000，费率是 0.3%，初始价格是 10000
     await poolManager.write.createAndInitializePoolIfNecessary([
       {
         token0: token0.address,

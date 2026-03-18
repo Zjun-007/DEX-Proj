@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/big"
 	"meta-node-dex-sync/pkg/config"
+	"sort"
 	"strings"
 	"time"
 
@@ -125,7 +126,7 @@ func (s *Scanner) Run() {
 		}
 
 		// Sync in chunks
-		end := s.Current + 10
+		end := s.Current + 500
 		if end > latestBlock {
 			end = latestBlock
 		}
@@ -147,28 +148,51 @@ func (s *Scanner) Run() {
 
 // scanRange 扫描指定区块范围内的事件
 func (s *Scanner) scanRange(start, end uint64) error {
-	query := ethereum.FilterQuery{
+	infraQuery := ethereum.FilterQuery{
 		FromBlock: big.NewInt(int64(start)),
 		ToBlock:   big.NewInt(int64(end)),
 	}
 
-	query.Addresses = []common.Address{
+	infraQuery.Addresses = []common.Address{
 		common.HexToAddress(s.Config.Contracts.PoolManager),
 		common.HexToAddress(s.Config.Contracts.PositionManager),
-		common.HexToAddress(s.Config.Contracts.SwapRouter),
 	}
 
-	// 使用 Topics 过滤事件签名（高效的方式）
-	query.Topics = [][]common.Hash{
-		{SigPoolCreated, SigSwap, SigMint, SigBurn, SigTransfer},
+	// PoolCreated 来自 PoolManager，Transfer 来自 PositionManager
+	infraQuery.Topics = [][]common.Hash{
+		{SigPoolCreated, SigTransfer},
 	}
 
-	logs, err := s.Client.FilterLogs(context.Background(), query)
+	infraLogs, err := s.Client.FilterLogs(context.Background(), infraQuery)
 	if err != nil {
 		return err
 	}
 
-	log.Printf("Found %d logs in range %d-%d", len(logs), start, end)
+	poolQuery := ethereum.FilterQuery{
+		FromBlock: big.NewInt(int64(start)),
+		ToBlock:   big.NewInt(int64(end)),
+		Topics: [][]common.Hash{
+			{SigSwap, SigMint, SigBurn},
+		},
+	}
+
+	poolLogs, err := s.Client.FilterLogs(context.Background(), poolQuery)
+	if err != nil {
+		return err
+	}
+
+	logs := append(infraLogs, poolLogs...)
+	sort.Slice(logs, func(i, j int) bool {
+		if logs[i].BlockNumber != logs[j].BlockNumber {
+			return logs[i].BlockNumber < logs[j].BlockNumber
+		}
+		if logs[i].TxIndex != logs[j].TxIndex {
+			return logs[i].TxIndex < logs[j].TxIndex
+		}
+		return logs[i].Index < logs[j].Index
+	})
+
+	log.Printf("Found %d logs in range %d-%d (infra=%d, pool=%d)", len(logs), start, end, len(infraLogs), len(poolLogs))
 
 	// 统计各种事件类型
 	transferCount := 0

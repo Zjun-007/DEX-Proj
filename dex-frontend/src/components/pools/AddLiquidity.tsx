@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { useAccount, useBalance, useWriteContract, useWaitForTransactionReceipt, useReadContracts } from 'wagmi'
 import { parseUnits } from 'viem'
 import { ChevronDown, Clock, CheckCircle } from 'lucide-react'
-import { TOKENS, CONTRACTS } from '@/lib/constants'
+import { TOKENS, CONTRACTS, getTokenByAddress, isNativeTokenAddress, toChainTokenAddress } from '@/lib/constants'
 import { cn, formatTokenAmount, parseInputAmount, shortenAddress } from '@/lib/utils'
 import { ERC20_ABI } from '@/lib/contracts'
 
@@ -15,6 +15,8 @@ type Token = {
   name: string
   decimals: number
 }
+
+type TransactionAction = 'approve0' | 'approve1' | 'createPool' | 'addLiquidity'
 
 export default function AddLiquidity() {
   const { address, isConnected } = useAccount()
@@ -28,55 +30,60 @@ export default function AddLiquidity() {
   const paramToken1 = searchParams.get('token1') as `0x${string}`
 
   const { data: token0Data } = useReadContracts({
-    contracts: paramToken0 ? [
+    contracts: paramToken0 && !isNativeTokenAddress(paramToken0) ? [
       { address: paramToken0, abi: ERC20_ABI, functionName: 'symbol' },
       { address: paramToken0, abi: ERC20_ABI, functionName: 'name' },
       { address: paramToken0, abi: ERC20_ABI, functionName: 'decimals' },
     ] : [],
-    query: { enabled: !!paramToken0 }
+    query: { enabled: !!paramToken0 && !isNativeTokenAddress(paramToken0) }
   })
 
   const { data: token1Data } = useReadContracts({
-    contracts: paramToken1 ? [
+    contracts: paramToken1 && !isNativeTokenAddress(paramToken1) ? [
       { address: paramToken1, abi: ERC20_ABI, functionName: 'symbol' },
       { address: paramToken1, abi: ERC20_ABI, functionName: 'name' },
       { address: paramToken1, abi: ERC20_ABI, functionName: 'decimals' },
     ] : [],
-    query: { enabled: !!paramToken1 }
+    query: { enabled: !!paramToken1 && !isNativeTokenAddress(paramToken1) }
   })
 
   useEffect(() => {
     if (paramToken0 && token0Data) {
       const [symbol, name, decimals] = token0Data
-      if (symbol.status === 'success' && name.status === 'success' && decimals.status === 'success') {
+      if (symbol?.status === 'success' && name?.status === 'success' && decimals?.status === 'success') {
         setToken0({
           address: paramToken0,
-          symbol: symbol.result as string,
-          name: name.result as string,
-          decimals: Number(decimals.result),
+          symbol: String(symbol.result || ''),
+          name: String(name.result || ''),
+          decimals: Number(decimals.result || 18),
         })
       } else {
-         // Fallback or check if it's ETH/WETH
-         const known = Object.values(TOKENS).find(t => t.address.toLowerCase() === paramToken0.toLowerCase())
+         const known = getTokenByAddress(paramToken0)
          if (known) setToken0(known)
       }
+    } else if (paramToken0 && isNativeTokenAddress(paramToken0)) {
+      const known = getTokenByAddress(paramToken0)
+      if (known) setToken0(known)
     }
   }, [paramToken0, token0Data])
 
   useEffect(() => {
     if (paramToken1 && token1Data) {
       const [symbol, name, decimals] = token1Data
-      if (symbol.status === 'success' && name.status === 'success' && decimals.status === 'success') {
+      if (symbol?.status === 'success' && name?.status === 'success' && decimals?.status === 'success') {
         setToken1({
           address: paramToken1,
-          symbol: symbol.result as string,
-          name: name.result as string,
-          decimals: Number(decimals.result),
+          symbol: String(symbol.result || ''),
+          name: String(name.result || ''),
+          decimals: Number(decimals.result || 18),
         })
       } else {
-         const known = Object.values(TOKENS).find(t => t.address.toLowerCase() === paramToken1.toLowerCase())
+         const known = getTokenByAddress(paramToken1)
          if (known) setToken1(known)
       }
+    } else if (paramToken1 && isNativeTokenAddress(paramToken1)) {
+      const known = getTokenByAddress(paramToken1)
+      if (known) setToken1(known)
     }
   }, [paramToken1, token1Data])
 
@@ -88,6 +95,9 @@ export default function AddLiquidity() {
   const [isCalculating, setIsCalculating] = useState(false)
   const [poolExists, setPoolExists] = useState(false)
   const [currentPool, setCurrentPool] = useState<string | null>(null)
+  const [isCheckingPool, setIsCheckingPool] = useState(false)
+  const [isCheckingAllowance, setIsCheckingAllowance] = useState(false)
+  const [transactionAction, setTransactionAction] = useState<TransactionAction | null>(null)
 
   // 合约交互
   const { writeContract, data: hash, isPending } = useWriteContract()
@@ -98,7 +108,7 @@ export default function AddLiquidity() {
   // 获取代币余额
   const { data: token0Balance } = useBalance({
     address: address,
-    token: token0.address as `0x${string}`,
+    token: toChainTokenAddress(token0.address) as `0x${string}`,
     query: {
       enabled: Boolean(address && isConnected),
     },
@@ -106,7 +116,7 @@ export default function AddLiquidity() {
 
   const { data: token1Balance } = useBalance({
     address: address,
-    token: token1.address as `0x${string}`,
+    token: toChainTokenAddress(token1.address) as `0x${string}`,
     query: {
       enabled: Boolean(address && isConnected),
     },
@@ -119,6 +129,7 @@ export default function AddLiquidity() {
     if (!token0.address || !token1.address) return
 
     try {
+      setIsCheckingPool(true)
       const response = await fetch('/api/pools/check', {
         method: 'POST',
         headers: {
@@ -142,6 +153,8 @@ export default function AddLiquidity() {
       console.error('检查池子失败:', error)
       setPoolExists(false)
       setCurrentPool(null)
+    } finally {
+      setIsCheckingPool(false)
     }
   }, [token0.address, token1.address, fee])
 
@@ -159,6 +172,7 @@ export default function AddLiquidity() {
     }
 
     try {
+      setIsCheckingAllowance(true)
       // 检查token0授权
       const allowance0Response = await fetch('/api/allowance', {
         method: 'POST',
@@ -166,9 +180,9 @@ export default function AddLiquidity() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          token: token0.address,
+          token: toChainTokenAddress(token0.address),
           owner: address,
-          spender: CONTRACTS.POOL_MANAGER,
+          spender: CONTRACTS.LIQUIDITY_MANAGER,
         }),
       }).then(res => res.json())
 
@@ -179,9 +193,9 @@ export default function AddLiquidity() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          token: token1.address,
+          token: toChainTokenAddress(token1.address),
           owner: address,
-          spender: CONTRACTS.POOL_MANAGER,
+          spender: CONTRACTS.LIQUIDITY_MANAGER,
         }),
       }).then(res => res.json())
 
@@ -194,6 +208,8 @@ export default function AddLiquidity() {
       }
     } catch (error) {
       console.error('检查授权失败:', error)
+    } finally {
+      setIsCheckingAllowance(false)
     }
   }, [address, token0, token1, amount0, amount1])
 
@@ -207,14 +223,17 @@ export default function AddLiquidity() {
     if (!address) return
 
     const amountWei = parseUnits(amount, decimals)
+    const actualTokenAddress = toChainTokenAddress(tokenAddress)
+
+    setTransactionAction(tokenAddress === token0.address ? 'approve0' : 'approve1')
 
     writeContract({
-      address: tokenAddress as `0x${string}`,
+      address: actualTokenAddress as `0x${string}`,
       abi: ERC20_ABI,
       functionName: 'approve',
-      args: [CONTRACTS.POOL_MANAGER as `0x${string}`, amountWei],
+      args: [CONTRACTS.LIQUIDITY_MANAGER as `0x${string}`, amountWei],
     })
-  }, [address, writeContract])
+  }, [address, token0.address, writeContract])
 
   // 添加流动性
   const addLiquidity = useCallback(async () => {
@@ -223,16 +242,18 @@ export default function AddLiquidity() {
     try {
       const amountWei0 = parseUnits(amount0, token0.decimals)
       const amountWei1 = parseUnits(amount1, token1.decimals)
+      const actualToken0Address = toChainTokenAddress(token0.address)
+      const actualToken1Address = toChainTokenAddress(token1.address)
 
       // 确保token0地址小于token1地址（Uniswap V4的要求）
-      let sortedToken0 = token0
-      let sortedToken1 = token1
+      let sortedToken0Address = actualToken0Address
+      let sortedToken1Address = actualToken1Address
       let sortedAmount0 = amountWei0
       let sortedAmount1 = amountWei1
 
-      if (BigInt(token0.address) > BigInt(token1.address)) {
-        sortedToken0 = token1
-        sortedToken1 = token0
+      if (BigInt(actualToken0Address) > BigInt(actualToken1Address)) {
+        sortedToken0Address = actualToken1Address
+        sortedToken1Address = actualToken0Address
         sortedAmount0 = amountWei1
         sortedAmount1 = amountWei0
       }
@@ -241,7 +262,8 @@ export default function AddLiquidity() {
       if (!poolExists) {
         // 创建池子
         const sqrtPriceX96 = BigInt('1000000000000000000') // 初始价格 1.0
-        
+
+        setTransactionAction('createPool')
         writeContract({
           address: CONTRACTS.POOL_MANAGER as `0x${string}`,
           abi: [
@@ -260,8 +282,8 @@ export default function AddLiquidity() {
           ] as const,
           functionName: 'createAndInitializePoolIfNecessary',
           args: [
-            sortedToken0.address as `0x${string}`,
-            sortedToken1.address as `0x${string}`,
+            sortedToken0Address as `0x${string}`,
+            sortedToken1Address as `0x${string}`,
             fee,
             sqrtPriceX96,
           ],
@@ -270,6 +292,7 @@ export default function AddLiquidity() {
       }
 
       // 如果池子存在，添加流动性
+      setTransactionAction('addLiquidity')
       writeContract({
         address: CONTRACTS.LIQUIDITY_MANAGER as `0x${string}`,
         abi: [
@@ -305,8 +328,8 @@ export default function AddLiquidity() {
         ] as const,
         functionName: 'addLiquidity',
         args: [{
-          token0: sortedToken0.address as `0x${string}`,
-          token1: sortedToken1.address as `0x${string}`,
+          token0: sortedToken0Address as `0x${string}`,
+          token1: sortedToken1Address as `0x${string}`,
           fee,
           tickLower: -887272, // 价格范围下限 - 这里简化处理
           tickUpper: 887272,  // 价格范围上限 - 这里简化处理
@@ -322,6 +345,29 @@ export default function AddLiquidity() {
       console.error('添加流动性失败:', error)
     }
   }, [address, amount0, amount1, token0, token1, fee, poolExists, writeContract])
+
+  useEffect(() => {
+    if (!isConfirmed || !transactionAction) return
+
+    const timer = setTimeout(() => {
+      if (transactionAction === 'approve0' || transactionAction === 'approve1') {
+        checkAllowance()
+      }
+
+      if (transactionAction === 'createPool') {
+        checkPoolExists()
+      }
+
+      if (transactionAction === 'addLiquidity') {
+        checkPoolExists()
+        checkAllowance()
+      }
+
+      setTransactionAction(null)
+    }, 1500)
+
+    return () => clearTimeout(timer)
+  }, [isConfirmed, transactionAction, checkAllowance, checkPoolExists])
 
   // 计算对应数量（简化版，实际应该根据池子价格计算）
   const calculateAmount = useCallback(async (inputToken: 'token0' | 'token1', amount: string) => {
@@ -463,25 +509,33 @@ export default function AddLiquidity() {
   const TransactionStatus = () => {
     if (!hash) return null
 
+    const actionLabel = transactionAction === 'approve0' || transactionAction === 'approve1'
+      ? '授权'
+      : transactionAction === 'createPool'
+      ? '创建池子'
+      : transactionAction === 'addLiquidity'
+      ? '添加流动性'
+      : '交易'
+
     return (
       <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
         <div className="flex items-center space-x-2">
           {isPending && (
             <>
               <Clock className="w-5 h-5 text-blue-600 animate-spin" />
-              <span className="text-blue-700">等待钱包确认...</span>
+              <span className="text-blue-700">{actionLabel}等待钱包确认...</span>
             </>
           )}
           {isConfirming && (
             <>
               <Clock className="w-5 h-5 text-blue-600 animate-spin" />
-              <span className="text-blue-700">交易确认中...</span>
+              <span className="text-blue-700">{actionLabel}确认中...</span>
             </>
           )}
           {isConfirmed && (
             <>
               <CheckCircle className="w-5 h-5 text-green-600" />
-              <span className="text-green-700">交易成功！</span>
+              <span className="text-green-700">{actionLabel}成功！</span>
             </>
           )}
         </div>
@@ -518,9 +572,13 @@ export default function AddLiquidity() {
             <span className="text-sm text-gray-600">池子状态</span>
             <span className={cn(
               "text-sm font-medium",
-              poolExists ? "text-green-600" : "text-orange-600"
+              isCheckingPool
+                ? "text-blue-600"
+                : poolExists
+                ? "text-green-600"
+                : "text-orange-600"
             )}>
-              {poolExists ? "已存在" : "未创建"}
+              {isCheckingPool ? "检查中" : poolExists ? "已存在" : "未创建"}
             </span>
           </div>
           {currentPool && (
@@ -627,6 +685,12 @@ export default function AddLiquidity() {
           </div>
         </div>
 
+        {(isNativeTokenAddress(token0.address) || isNativeTokenAddress(token1.address)) && (
+          <div className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
+            `ETH` 代币在本页会按链上 `WETH` 授权和建池处理，不会直接用原生 ETH 做 ERC20 multicall。
+          </div>
+        )}
+
         {/* Action Buttons */}
         {!isConnected ? (
           <button
@@ -638,36 +702,36 @@ export default function AddLiquidity() {
         ) : needsApproval0 ? (
           <button
             onClick={() => approveToken(token0.address, amount0, token0.decimals)}
-            disabled={isPending || !amount0}
+            disabled={isPending || isConfirming || isCheckingAllowance || !amount0}
             className={cn(
               "w-full py-4 rounded-lg font-medium text-lg transition-colors",
-              isPending || !amount0
+              isPending || isConfirming || isCheckingAllowance || !amount0
                 ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                 : "bg-orange-500 hover:bg-orange-600 text-white"
             )}
           >
-            {isPending ? '授权中...' : `授权 ${token0.symbol}`}
+            {isPending || isConfirming ? '授权中...' : isCheckingAllowance ? '检查授权中...' : `授权 ${token0.symbol}`}
           </button>
         ) : needsApproval1 ? (
           <button
             onClick={() => approveToken(token1.address, amount1, token1.decimals)}
-            disabled={isPending || !amount1}
+            disabled={isPending || isConfirming || isCheckingAllowance || !amount1}
             className={cn(
               "w-full py-4 rounded-lg font-medium text-lg transition-colors",
-              isPending || !amount1
+              isPending || isConfirming || isCheckingAllowance || !amount1
                 ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                 : "bg-orange-500 hover:bg-orange-600 text-white"
             )}
           >
-            {isPending ? '授权中...' : `授权 ${token1.symbol}`}
+            {isPending || isConfirming ? '授权中...' : isCheckingAllowance ? '检查授权中...' : `授权 ${token1.symbol}`}
           </button>
         ) : (
           <button
             onClick={addLiquidity}
-            disabled={!amount0 || !amount1 || isPending || isConfirming || isCalculating}
+            disabled={!amount0 || !amount1 || isPending || isConfirming || isCalculating || isCheckingPool || isCheckingAllowance}
             className={cn(
               "w-full py-4 rounded-lg font-medium text-lg transition-colors",
-              !amount0 || !amount1 || isPending || isConfirming || isCalculating
+              !amount0 || !amount1 || isPending || isConfirming || isCalculating || isCheckingPool || isCheckingAllowance
                 ? "bg-gray-300 text-gray-500 cursor-not-allowed"
                 : "bg-blue-600 hover:bg-blue-700 text-white"
             )}
@@ -676,6 +740,10 @@ export default function AddLiquidity() {
               ? '处理中...' 
               : isCalculating
               ? '计算中...'
+              : isCheckingPool
+              ? '检查池子中...'
+              : isCheckingAllowance
+              ? '检查授权中...'
               : poolExists ? '添加流动性' : '创建池子并添加流动性'}
           </button>
         )}

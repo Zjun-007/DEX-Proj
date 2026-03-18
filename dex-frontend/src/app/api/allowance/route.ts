@@ -2,11 +2,12 @@ import { NextResponse } from 'next/server'
 import { createPublicClient, http } from 'viem'
 import { sepolia } from 'viem/chains'
 import { ERC20_ABI } from '@/lib/contracts'
+import { toChainTokenAddress } from '@/lib/constants'
 
 // 创建公共客户端连接
 const client = createPublicClient({
   chain: sepolia,
-  transport: http('https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33'),
+  transport: http(process.env.SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l'),
 })
 
 export async function POST(request: Request) {
@@ -22,9 +23,11 @@ export async function POST(request: Request) {
       )
     }
 
+    const actualToken = toChainTokenAddress(token)
+
     // 获取授权额度
     const allowance = await client.readContract({
-      address: token as `0x${string}`,
+      address: actualToken as `0x${string}`,
       abi: ERC20_ABI,
       functionName: 'allowance',
       args: [owner as `0x${string}`, spender as `0x${string}`],

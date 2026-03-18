@@ -1,9 +1,9 @@
 // 合约地址配置
 export const CONTRACTS = {
-  POOL_MANAGER: '0xddC12b3F9F7C91C79DA7433D8d212FB78d609f7B',
-  POSITION_MANAGER: '0xbe766Bf20eFfe431829C5d5a2744865974A0B610',
-  SWAP_ROUTER: '0xD2c220143F5784b3bD84ae12747d97C8A36CeCB2',
-  LIQUIDITY_MANAGER: '0xbe766Bf20eFfe431829C5d5a2744865974A0B610', // 使用Position Manager作为流动性管理器
+  POOL_MANAGER: '0x4D328FF423E081115d62c3Ac7213C4cb36dbDd3C',
+  POSITION_MANAGER: '0x34E7f4040d3BF3add26857D23683DFb232883406',
+  SWAP_ROUTER: '0xe97cD3FCb30595fAC93679Fd3E54379A3B387337',
+  LIQUIDITY_MANAGER: '0x34E7f4040d3BF3add26857D23683DFb232883406', // 使用Position Manager作为流动性管理器
 } as const
 
 // 测试代币地址
@@ -42,11 +42,35 @@ export const TOKENS = {
   },
 } as const
 
+export const ETH_SPECIAL_ADDRESS = TOKENS.ETH.address
+
+export function isNativeTokenAddress(address?: string | null): boolean {
+  return !!address && address.toLowerCase() === ETH_SPECIAL_ADDRESS.toLowerCase()
+}
+
+export function toChainTokenAddress(address: string): string {
+  return isNativeTokenAddress(address) ? TOKENS.ETH.wrappedAddress : address
+}
+
+export function getTokenByAddress(address?: string | null) {
+  if (!address) return undefined
+
+  return Object.values(TOKENS).find((token) => {
+    if (token.address.toLowerCase() === address.toLowerCase()) {
+      return true
+    }
+
+    return 'wrappedAddress' in token &&
+      typeof token.wrappedAddress === 'string' &&
+      token.wrappedAddress.toLowerCase() === address.toLowerCase()
+  })
+}
+
 // 网络配置
 export const NETWORK_CONFIG = {
   chainId: 11155111, // Sepolia
   name: 'Sepolia',
-  rpcUrl: 'https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33',
+  rpcUrl: process.env.SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l',
   blockExplorer: 'https://sepolia.etherscan.io',
 } as const
 

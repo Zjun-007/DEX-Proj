@@ -5,10 +5,8 @@ import { useAccount, useWalletClient, useWaitForTransactionReceipt, useWriteCont
 import { RELEASE_CONTRACT_ABI, RELEASE_CONTRACT_BYTECODE } from '@/lib/release-contract'
 import { TOKENS } from '@/lib/constants'
 import { useRouter } from 'next/navigation'
-import { CheckCircle, Clock, ArrowRight, Rocket, Coins, Wallet } from 'lucide-react'
-import { shortenAddress, parseInputAmount } from '@/lib/utils'
+import { CheckCircle, Clock, ArrowRight, Rocket, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { parseUnits } from 'viem'
 
 export default function ReleasePage() {
   const { address, isConnected } = useAccount()

@@ -20,7 +20,7 @@ const config: HardhatUserConfig = {
       // accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"],
     },
     sepolia: {
-      url: "https://sepolia.infura.io/v3/d8ed0bd1de8242d998a1405b6932ab33",
+      url: "https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l",
       accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"], // 替换为你的钱包私钥
     },
   },

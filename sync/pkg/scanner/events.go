@@ -191,8 +191,8 @@ func (s *Scanner) handleMint(vLog types.Log) {
 			vLog.Address.Hex(), amount0.String(), amount1.String())
 	}
 	
-	// 4. 如果 balanceOf 可用，也尝试更新（作为验证）
-	s.updatePoolReserves(vLog.Address)
+	// 4. 以链上实时状态为准，刷新池子的 sqrtPrice/tick/liquidity/reserves
+	s.updatePoolStateFromChain(vLog.Address)
 
 	// 3. 更新 ticks 表的流动性
 	s.updateTicksFromMint(vLog.Address, amount)
@@ -273,8 +273,8 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 			vLog.Address.Hex(), amount0.String(), amount1.String())
 	}
 	
-	// 4. 如果 balanceOf 可用，也尝试更新（作为验证）
-	s.updatePoolReserves(vLog.Address)
+	// 4. 以链上实时状态为准，刷新池子的 sqrtPrice/tick/liquidity/reserves
+	s.updatePoolStateFromChain(vLog.Address)
 
 	// 3. 更新 ticks 表的流动性
 	s.updateTicksFromBurn(vLog.Address, amount)

@@ -705,21 +705,20 @@ func (s *Scanner) UpdateAllPoolStates() error {
 	return nil
 }
 
-// Pool ABI 定义（用于查询 slot0 和其他池信息）
+// Pool ABI 定义（用于查询池子的当前状态）
 var poolABI = `[
 	{
 		"constant": true,
 		"inputs": [],
-		"name": "slot0",
-		"outputs": [
-			{"name": "sqrtPriceX96", "type": "uint160"},
-			{"name": "tick", "type": "int24"},
-			{"name": "observationIndex", "type": "uint16"},
-			{"name": "observationCardinality", "type": "uint16"},
-			{"name": "observationCardinalityNext", "type": "uint16"},
-			{"name": "feeProtocol", "type": "uint8"},
-			{"name": "unlocked", "type": "bool"}
-		],
+		"name": "sqrtPriceX96",
+		"outputs": [{"name": "", "type": "uint160"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "tick",
+		"outputs": [{"name": "", "type": "int24"}],
 		"type": "function"
 	},
 	{
@@ -769,28 +768,25 @@ var poolABI = `[
 // updatePoolStateFromChain 从链上查询并更新池子的完整状态
 // 包括 sqrt_price_x96, tick, liquidity, reserve0, reserve1
 func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
-	// 1. 查询 slot0 获取 sqrtPriceX96 和 tick
 	parsedABI, err := abi.JSON(strings.NewReader(poolABI))
 	if err != nil {
 		log.Printf("Error parsing Pool ABI for pool %s: %v", poolAddr.Hex(), err)
-		// 如果 ABI 解析失败，至少尝试更新 reserves
 		s.updatePoolReserves(poolAddr)
 		return
 	}
 
 	ctx := context.Background()
 
-	// 查询 slot0
-	slot0Method, ok := parsedABI.Methods["slot0"]
+	sqrtPriceMethod, ok := parsedABI.Methods["sqrtPriceX96"]
 	if !ok {
-		log.Printf("slot0 method not found in Pool ABI for pool %s", poolAddr.Hex())
+		log.Printf("sqrtPriceX96 method not found in Pool ABI for pool %s", poolAddr.Hex())
 		s.updatePoolReserves(poolAddr)
 		return
 	}
 
-	data, err := parsedABI.Pack("slot0")
+	data, err := parsedABI.Pack("sqrtPriceX96")
 	if err != nil {
-		log.Printf("Error packing slot0 call for pool %s: %v", poolAddr.Hex(), err)
+		log.Printf("Error packing sqrtPriceX96 call for pool %s: %v", poolAddr.Hex(), err)
 		s.updatePoolReserves(poolAddr)
 		return
 	}
@@ -800,41 +796,67 @@ func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
 		Data: data,
 	}, nil)
 	if err != nil {
-		log.Printf("Error calling slot0 for pool %s: %v", poolAddr.Hex(), err)
-		// 如果 slot0 调用失败，至少尝试更新 reserves
+		log.Printf("Error calling sqrtPriceX96 for pool %s: %v", poolAddr.Hex(), err)
 		s.updatePoolReserves(poolAddr)
 		return
 	}
 
-	unpacked, err := slot0Method.Outputs.Unpack(result)
-	if err != nil || len(unpacked) < 2 {
-		log.Printf("Error unpacking slot0 result for pool %s: %v", poolAddr.Hex(), err)
+	unpacked, err := sqrtPriceMethod.Outputs.Unpack(result)
+	if err != nil || len(unpacked) == 0 {
+		log.Printf("Error unpacking sqrtPriceX96 result for pool %s: %v", poolAddr.Hex(), err)
 		s.updatePoolReserves(poolAddr)
 		return
 	}
 
-	var sqrtPriceX96 *big.Int
+	sqrtPriceX96, ok := unpacked[0].(*big.Int)
+	if !ok {
+		log.Printf("Error: sqrtPriceX96 is not *big.Int for pool %s", poolAddr.Hex())
+		s.updatePoolReserves(poolAddr)
+		return
+	}
+
+	tickMethod, ok := parsedABI.Methods["tick"]
+	if !ok {
+		log.Printf("tick method not found in Pool ABI for pool %s", poolAddr.Hex())
+		s.updatePoolReserves(poolAddr)
+		return
+	}
+
+	data, err = parsedABI.Pack("tick")
+	if err != nil {
+		log.Printf("Error packing tick call for pool %s: %v", poolAddr.Hex(), err)
+		s.updatePoolReserves(poolAddr)
+		return
+	}
+
+	result, err = s.Client.CallContract(ctx, ethereum.CallMsg{
+		To:   &poolAddr,
+		Data: data,
+	}, nil)
+	if err != nil {
+		log.Printf("Error calling tick for pool %s: %v", poolAddr.Hex(), err)
+		s.updatePoolReserves(poolAddr)
+		return
+	}
+
+	unpacked, err = tickMethod.Outputs.Unpack(result)
+	if err != nil || len(unpacked) == 0 {
+		log.Printf("Error unpacking tick result for pool %s: %v", poolAddr.Hex(), err)
+		s.updatePoolReserves(poolAddr)
+		return
+	}
+
 	var tick int64
-
-	if price, ok := unpacked[0].(*big.Int); ok {
-		sqrtPriceX96 = price
-	} else {
-		log.Printf("Error: slot0 sqrtPriceX96 is not *big.Int for pool %s", poolAddr.Hex())
-		s.updatePoolReserves(poolAddr)
-		return
-	}
-
-	if t, ok := unpacked[1].(int32); ok {
+	if t, ok := unpacked[0].(int32); ok {
 		tick = int64(t)
-	} else if t, ok := unpacked[1].(*big.Int); ok {
+	} else if t, ok := unpacked[0].(*big.Int); ok {
 		tick = t.Int64()
 	} else {
-		log.Printf("Error: slot0 tick is not int32 or *big.Int for pool %s, type=%T", poolAddr.Hex(), unpacked[1])
+		log.Printf("Error: tick is not int32 or *big.Int for pool %s, type=%T", poolAddr.Hex(), unpacked[0])
 		s.updatePoolReserves(poolAddr)
 		return
 	}
 
-	// 2. 查询 liquidity
 	liquidityUpdated := false
 	liquidityMethod, ok := parsedABI.Methods["liquidity"]
 	if ok {
@@ -848,7 +870,6 @@ func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
 				unpacked, err := liquidityMethod.Outputs.Unpack(result)
 				if err == nil && len(unpacked) > 0 {
 					if liq, ok := unpacked[0].(*big.Int); ok {
-						// 更新数据库：包括 sqrt_price_x96, tick, liquidity
 						_, err = s.DB.Exec(`
 							UPDATE pools 
 							SET sqrt_price_x96 = $1, tick = $2, liquidity = $3
@@ -867,7 +888,6 @@ func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
 		}
 	}
 
-	// 3. 如果没有成功更新 liquidity，至少更新 sqrt_price_x96 和 tick
 	if !liquidityUpdated {
 		_, err = s.DB.Exec(`
 			UPDATE pools 
@@ -882,7 +902,6 @@ func (s *Scanner) updatePoolStateFromChain(poolAddr common.Address) {
 		}
 	}
 
-	// 4. 更新 reserves
 	s.updatePoolReserves(poolAddr)
 }
 
