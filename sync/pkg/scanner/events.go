@@ -141,7 +141,7 @@ func (s *Scanner) handleMint(vLog types.Log) {
 		return
 	}
 
-	owner := common.BytesToAddress(vLog.Topics[1].Bytes())
+	owner := s.resolveMintLiquidityEventOwner(vLog)
 	amount := new(big.Int).SetBytes(vLog.Data[32:64])
 	amount0 := new(big.Int).SetBytes(vLog.Data[64:96])
 	amount1 := new(big.Int).SetBytes(vLog.Data[96:128])
@@ -190,7 +190,7 @@ func (s *Scanner) handleMint(vLog types.Log) {
 		log.Printf("✅ Updated pool reserves from Mint: %s (reserve0 += %s, reserve1 += %s)",
 			vLog.Address.Hex(), amount0.String(), amount1.String())
 	}
-	
+
 	// 4. 以链上实时状态为准，刷新池子的 sqrtPrice/tick/liquidity/reserves
 	s.updatePoolStateFromChain(vLog.Address)
 
@@ -223,7 +223,7 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 		return
 	}
 
-	owner := common.BytesToAddress(vLog.Topics[1].Bytes())
+	owner := s.resolveBurnLiquidityEventOwner(vLog)
 	amount := new(big.Int).SetBytes(vLog.Data[0:32])
 	amount0 := new(big.Int).SetBytes(vLog.Data[32:64])
 	amount1 := new(big.Int).SetBytes(vLog.Data[64:96])
@@ -272,7 +272,7 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 		log.Printf("✅ Updated pool reserves from Burn: %s (reserve0 -= %s, reserve1 -= %s)",
 			vLog.Address.Hex(), amount0.String(), amount1.String())
 	}
-	
+
 	// 4. 以链上实时状态为准，刷新池子的 sqrtPrice/tick/liquidity/reserves
 	s.updatePoolStateFromChain(vLog.Address)
 
@@ -281,6 +281,71 @@ func (s *Scanner) handleBurn(vLog types.Log) {
 
 	// 4. 尝试从同一交易中查找相关的 position 并更新
 	s.updatePositionFromBurn(owner, vLog.Address, amount, vLog.BlockNumber, vLog.TxHash)
+}
+
+func (s *Scanner) resolveMintLiquidityEventOwner(vLog types.Log) common.Address {
+	fallbackOwner := common.BytesToAddress(vLog.Topics[1].Bytes())
+	positionManagerAddr := common.HexToAddress(s.Config.Contracts.PositionManager)
+
+	receipt, err := s.Client.TransactionReceipt(context.Background(), vLog.TxHash)
+	if err != nil {
+		log.Printf("Warning: failed to fetch receipt for mint tx %s: %v", vLog.TxHash.Hex(), err)
+		return fallbackOwner
+	}
+
+	for _, receiptLog := range receipt.Logs {
+		if receiptLog.Address != positionManagerAddr || len(receiptLog.Topics) < 4 || receiptLog.Topics[0] != SigTransfer {
+			continue
+		}
+
+		from := common.BytesToAddress(receiptLog.Topics[1].Bytes())
+		to := common.BytesToAddress(receiptLog.Topics[2].Bytes())
+		if from == (common.Address{}) && to != (common.Address{}) {
+			return to
+		}
+	}
+
+	return fallbackOwner
+}
+
+func (s *Scanner) resolveBurnLiquidityEventOwner(vLog types.Log) common.Address {
+	fallbackOwner := common.BytesToAddress(vLog.Topics[1].Bytes())
+	positionManagerAddr := common.HexToAddress(s.Config.Contracts.PositionManager)
+
+	tx, _, err := s.Client.TransactionByHash(context.Background(), vLog.TxHash)
+	if err != nil || tx == nil || tx.To() == nil || *tx.To() != positionManagerAddr || len(tx.Data()) < 4 {
+		if err != nil {
+			log.Printf("Warning: failed to fetch burn tx %s: %v", vLog.TxHash.Hex(), err)
+		}
+		return fallbackOwner
+	}
+
+	method, err := s.positionManagerABI.MethodById(tx.Data()[:4])
+	if err != nil || method == nil || method.Name != "burn" {
+		return fallbackOwner
+	}
+
+	args, err := method.Inputs.Unpack(tx.Data()[4:])
+	if err != nil || len(args) == 0 {
+		return fallbackOwner
+	}
+
+	positionID, ok := args[0].(*big.Int)
+	if !ok || positionID == nil {
+		return fallbackOwner
+	}
+
+	if positionInfo, err := s.queryPositionFromContract(positionID, vLog.BlockNumber); err == nil && positionInfo != nil && positionInfo.Owner != (common.Address{}) {
+		return positionInfo.Owner
+	}
+
+	var ownerHex string
+	err = s.DB.QueryRow(`SELECT owner FROM positions WHERE id = $1`, positionID.String()).Scan(&ownerHex)
+	if err == nil && ownerHex != "" {
+		return common.HexToAddress(ownerHex)
+	}
+
+	return fallbackOwner
 }
 
 // handlePositionTransfer 处理 PositionManager 的 ERC721 Transfer 事件
@@ -308,7 +373,7 @@ func (s *Scanner) handlePositionTransfer(vLog types.Log) {
 
 		// 查找同一交易中的 Pool Mint 事件
 		var poolAddr common.Address
-		var owner common.Address
+		owner := to
 		var liquidity *big.Int
 		found := false
 
@@ -320,13 +385,12 @@ func (s *Scanner) handlePositionTransfer(vLog types.Log) {
 				}
 				if s.Pools[vLog.Address] {
 					poolAddr = vLog.Address
-					owner = common.BytesToAddress(vLog.Topics[1].Bytes())
 
 					// 解析 Mint 事件的 data
 					if len(vLog.Data) >= 4*32 {
 						liquidity = new(big.Int).SetBytes(vLog.Data[32:64])
 						found = true
-						log.Printf("Found Pool Mint event: pool=%s, owner=%s, liquidity=%s",
+						log.Printf("Found Pool Mint event: pool=%s, positionOwner=%s, liquidity=%s",
 							poolAddr.Hex(), owner.Hex(), liquidity.String())
 						break
 					}

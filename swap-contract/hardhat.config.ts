@@ -24,11 +24,10 @@ const config: HardhatUserConfig = {
       accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"], // 替换为你的钱包私钥
     },
   },
-  // etherscan: {
-  //   apiKey: {
-  //     sepolia: "",
-  //   },
-  // },
+  // 使用单 API Key 启用 Etherscan API V2（V1 已弃用）
+  etherscan: {
+    apiKey: process.env.ETHERSCAN_API_KEY || "5FCIE4WK4IU1DNCAGGBXNZJPK49YMIS5FT",
+  },
 };
 
 module.exports = {
