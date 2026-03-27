@@ -28,8 +28,8 @@ type ContractWriteParams = {
 
 const GAS_LIMIT_CAP = 16_000_000n
 const SELF_PERMIT_IF_NECESSARY_SELECTOR = '0xc2e3140a'
-// 稳定性优先：默认关闭流动性路径里的 permit 子调用，避免签名/钱包注入差异导致整包回滚
-const ENABLE_PERMIT_LIQUIDITY = process.env.NEXT_PUBLIC_ENABLE_PERMIT_LIQUIDITY === 'true'
+// 稳定性优先：流动性路径固定只走 approve，不走 permit 子调用
+const ENABLE_PERMIT_LIQUIDITY = false
 const WETH_ABI = [
   {
     type: 'function',
@@ -552,6 +552,67 @@ export default function LiquidityManager() {
     })
   }, [address, publicClient, selectedChainId, signTypedDataAsync])
 
+  const assertBalanceAndAllowance = useCallback(async ({
+    tokenAddress,
+    amountRequired,
+    tokenSymbol,
+    tokenDecimals,
+  }: {
+    tokenAddress: `0x${string}`
+    amountRequired: bigint
+    tokenSymbol: string
+    tokenDecimals: number
+  }) => {
+    if (!address || !publicClient || amountRequired <= 0n) return
+
+    const bytecode = await publicClient.getBytecode({
+      address: tokenAddress,
+    })
+    if (!bytecode || bytecode === '0x') {
+      throw new Error(
+        `${tokenSymbol} 合约地址在当前网络不存在：${tokenAddress}。请确认钱包已切换到 Sepolia，且 WETH 地址配置正确。`
+      )
+    }
+
+    let balance: bigint
+    let allowance: bigint
+    try {
+      [balance, allowance] = await Promise.all([
+        publicClient.readContract({
+          address: tokenAddress,
+          abi: ERC20_ABI,
+          functionName: 'balanceOf',
+          args: [address],
+        }),
+        publicClient.readContract({
+          address: tokenAddress,
+          abi: ERC20_ABI,
+          functionName: 'allowance',
+          args: [address, CONTRACTS.META_NODE_MANAGER as `0x${string}`],
+        }),
+      ])
+    } catch (error) {
+      if (error instanceof BaseError) {
+        throw new Error(
+          `${tokenSymbol} 读取余额/授权失败，请确认当前网络与代币地址匹配（${tokenAddress}）。${error.shortMessage ?? ''}`.trim()
+        )
+      }
+      throw error
+    }
+
+    if (balance < amountRequired) {
+      throw new Error(
+        `${tokenSymbol} 余额不足（需要 ${formatUnits(amountRequired, tokenDecimals)}，当前 ${formatUnits(balance, tokenDecimals)}）`
+      )
+    }
+
+    if (allowance < amountRequired) {
+      throw new Error(
+        `${tokenSymbol} 授权不足（需要 ${formatUnits(amountRequired, tokenDecimals)}，当前 ${formatUnits(allowance, tokenDecimals)}）`
+      )
+    }
+  }, [address, publicClient])
+
   // 检查授权
   const checkAllowance = useCallback(async () => {
     if (!address || !token0 || !token1 || !amount0 || !amount1) {
@@ -590,9 +651,11 @@ export default function LiquidityManager() {
       if (allowance0Response.success && allowance1Response.success) {
         const amountWei0 = parseUnits(amount0, token0.decimals)
         const amountWei1 = parseUnits(amount1, token1.decimals)
-        
-        setNeedsApproval0(!token0SupportsPermit && BigInt(allowance0Response.allowance) < amountWei0)
-        setNeedsApproval1(!token1SupportsPermit && BigInt(allowance1Response.allowance) < amountWei1)
+        const canSkipApprove0 = ENABLE_PERMIT_LIQUIDITY && token0SupportsPermit
+        const canSkipApprove1 = ENABLE_PERMIT_LIQUIDITY && token1SupportsPermit
+
+        setNeedsApproval0(!canSkipApprove0 && BigInt(allowance0Response.allowance) < amountWei0)
+        setNeedsApproval1(!canSkipApprove1 && BigInt(allowance1Response.allowance) < amountWei1)
       }
     } catch (error) {
       console.error('检查授权失败:', error)
@@ -680,6 +743,22 @@ export default function LiquidityManager() {
         sortedToken1SupportsPermit = token0SupportsPermit
       }
 
+      const sortedToken0Decimals = BigInt(actualToken0Address) > BigInt(actualToken1Address) ? token1.decimals : token0.decimals
+      const sortedToken1Decimals = BigInt(actualToken0Address) > BigInt(actualToken1Address) ? token0.decimals : token1.decimals
+
+      await assertBalanceAndAllowance({
+        tokenAddress: sortedToken0Address as `0x${string}`,
+        amountRequired: sortedAmount0,
+        tokenSymbol: sortedToken0Name,
+        tokenDecimals: sortedToken0Decimals,
+      })
+      await assertBalanceAndAllowance({
+        tokenAddress: sortedToken1Address as `0x${string}`,
+        amountRequired: sortedAmount1,
+        tokenSymbol: sortedToken1Name,
+        tokenDecimals: sortedToken1Decimals,
+      })
+
       // 计算初始价格
       const priceRatio = parseFloat(initialPrice)
       if (priceRatio <= 0 || !isFinite(priceRatio)) {
@@ -760,7 +839,7 @@ export default function LiquidityManager() {
       setTransactionAction(null)
       setPriceError(getErrorMessage(error))
     }
-  }, [address, amount0, amount1, token0, token1, selectedFee, initialPrice, calculateSqrtPriceX96, writeMetaNodeManagerMulticall, getErrorMessage, token0SupportsPermit, token1SupportsPermit, buildPermitCalldata])
+  }, [address, amount0, amount1, token0, token1, selectedFee, initialPrice, calculateSqrtPriceX96, writeMetaNodeManagerMulticall, getErrorMessage, token0SupportsPermit, token1SupportsPermit, buildPermitCalldata, assertBalanceAndAllowance])
 
   // 添加流动性到已存在的池子
   const addLiquidity = useCallback(async () => {
@@ -799,6 +878,22 @@ export default function LiquidityManager() {
         sortedToken0SupportsPermit = token1SupportsPermit
         sortedToken1SupportsPermit = token0SupportsPermit
       }
+
+      const sortedToken0Decimals = BigInt(actualToken0Address) > BigInt(actualToken1Address) ? token1.decimals : token0.decimals
+      const sortedToken1Decimals = BigInt(actualToken0Address) > BigInt(actualToken1Address) ? token0.decimals : token1.decimals
+
+      await assertBalanceAndAllowance({
+        tokenAddress: sortedToken0Address as `0x${string}`,
+        amountRequired: sortedAmount0,
+        tokenSymbol: sortedToken0Name,
+        tokenDecimals: sortedToken0Decimals,
+      })
+      await assertBalanceAndAllowance({
+        tokenAddress: sortedToken1Address as `0x${string}`,
+        amountRequired: sortedAmount1,
+        tokenSymbol: sortedToken1Name,
+        tokenDecimals: sortedToken1Decimals,
+      })
 
       const deadline = BigInt(Math.floor(Date.now() / 1000) + 1200)
       const multicallData: `0x${string}`[] = []
@@ -849,7 +944,7 @@ export default function LiquidityManager() {
       setTransactionAction(null)
       setTransactionError(getErrorMessage(error))
     }
-  }, [address, amount0, amount1, token0, token1, currentPool, poolIndex, fetchPoolStatus, applyPoolStatus, writeMetaNodeManagerMulticall, getErrorMessage, token0SupportsPermit, token1SupportsPermit, buildPermitCalldata])
+  }, [address, amount0, amount1, token0, token1, currentPool, poolIndex, fetchPoolStatus, applyPoolStatus, writeMetaNodeManagerMulticall, getErrorMessage, token0SupportsPermit, token1SupportsPermit, buildPermitCalldata, assertBalanceAndAllowance])
 
   // 计算对应数量
   const calculateAmount = useCallback(async (inputToken: 'token0' | 'token1', amount: string) => {

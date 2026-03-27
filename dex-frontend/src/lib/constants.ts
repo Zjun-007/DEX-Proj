@@ -7,11 +7,19 @@ export const CONTRACTS = {
   LIQUIDITY_MANAGER: '0xa7e9e22cc2cfe5831e683b531ab636dca545acf5', // 使用Position Manager作为流动性管理器
 } as const
 
+const WETH_ADDRESS =
+  process.env.NEXT_PUBLIC_WETH9_ADDRESS ||
+  process.env.NEXT_PUBLIC_WETH_ADDRESS
+
+if (!WETH_ADDRESS) {
+  throw new Error('缺少 NEXT_PUBLIC_WETH9_ADDRESS（或 NEXT_PUBLIC_WETH_ADDRESS）环境变量配置')
+}
+
 // 测试代币地址
 export const TOKENS = {
   ETH: {
     address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE', // 原生ETH的特殊地址
-    wrappedAddress: '0x3344BBDCeb8f6fb52de759c127E4A44EFb40432A', // Sepolia WETH 地址
+    wrappedAddress: WETH_ADDRESS, // 通过环境变量注入 WETH 地址
     symbol: 'ETH',
     name: 'Ethereum',
     decimals: 18,

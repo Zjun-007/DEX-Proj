@@ -1,8 +1,10 @@
 import hre from "hardhat";
 
 async function main() {
-  const weth9 = (process.env.WETH9_ADDRESS ||
-    "0x3344bbdceb8f6fb52de759c127e4a44efb40432a") as `0x${string}`;
+  const weth9 = process.env.WETH9_ADDRESS as `0x${string}` | undefined;
+  if (!weth9) {
+    throw new Error("请先设置 WETH9_ADDRESS");
+  }
 
   const poolManager = await hre.viem.deployContract("PoolManager");
   const positionManager = await hre.viem.deployContract("PositionManager", [

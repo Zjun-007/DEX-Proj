@@ -15,11 +15,18 @@ const SCANNER_STALE_SECONDS = 180
 const MIN_SQRT_PRICE = 4295128739n
 const MAX_SQRT_PRICE = 1461446703485210103287273052203988822378723970342n
 const ETH_SPECIAL_ADDRESS = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
-const WETH_CANONICAL = '0x3344bbdceb8f6fb52de759c127e4a44efb40432a'
+const WETH_CANONICAL = (
+  process.env.NEXT_PUBLIC_WETH9_ADDRESS ||
+  process.env.NEXT_PUBLIC_WETH_ADDRESS ||
+  process.env.WETH9_ADDRESS ||
+  ''
+).toLowerCase()
 const WETH_ALIASES = new Set<string>([
-  WETH_CANONICAL,
   '0xfff9976782d46cc05630d1f6ebab18b2324d6b14',
 ])
+if (WETH_CANONICAL) {
+  WETH_ALIASES.add(WETH_CANONICAL)
+}
 
 function tokenAliases(token: string): string[] {
   const normalized = token.toLowerCase()
@@ -129,6 +136,13 @@ function isSqrtPriceLimitValid(
 
 export async function POST(request: NextRequest) {
   try {
+    if (!WETH_CANONICAL) {
+      return NextResponse.json(
+        { success: false, error: '缺少 WETH 地址配置（NEXT_PUBLIC_WETH9_ADDRESS / WETH9_ADDRESS）' },
+        { status: 500 }
+      )
+    }
+
     const body = await request.json()
     const { tokenIn, tokenOut, amountIn, indexPath, sqrtPriceLimitX96 } = body
 
