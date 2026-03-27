@@ -14,6 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
@@ -168,6 +169,31 @@ func (s *Scanner) scanRange(start, end uint64) error {
 		return err
 	}
 
+	// 仅扫描本系统池子的 Swap/Mint/Burn：
+	// 1) 已在 DB/缓存中的池子；
+	// 2) 当前区块范围内新创建（PoolCreated）的池子。
+	poolAddrSet := make(map[common.Address]struct{}, len(s.Pools)+len(infraLogs))
+	for addr := range s.Pools {
+		poolAddrSet[addr] = struct{}{}
+	}
+	for _, infraLog := range infraLogs {
+		if len(infraLog.Topics) == 0 || infraLog.Topics[0] != SigPoolCreated {
+			continue
+		}
+		// PoolCreated 的 pool 地址是第 7 个非索引参数（data[192:224]）
+		if len(infraLog.Data) >= 7*32 {
+			poolAddr := common.BytesToAddress(infraLog.Data[192:224])
+			if poolAddr != (common.Address{}) {
+				poolAddrSet[poolAddr] = struct{}{}
+			}
+		}
+	}
+
+	poolAddresses := make([]common.Address, 0, len(poolAddrSet))
+	for addr := range poolAddrSet {
+		poolAddresses = append(poolAddresses, addr)
+	}
+
 	poolQuery := ethereum.FilterQuery{
 		FromBlock: big.NewInt(int64(start)),
 		ToBlock:   big.NewInt(int64(end)),
@@ -175,10 +201,16 @@ func (s *Scanner) scanRange(start, end uint64) error {
 			{SigSwap, SigMint, SigBurn},
 		},
 	}
+	if len(poolAddresses) > 0 {
+		poolQuery.Addresses = poolAddresses
+	}
 
-	poolLogs, err := s.Client.FilterLogs(context.Background(), poolQuery)
-	if err != nil {
-		return err
+	var poolLogs []types.Log
+	if len(poolAddresses) > 0 {
+		poolLogs, err = s.Client.FilterLogs(context.Background(), poolQuery)
+		if err != nil {
+			return err
+		}
 	}
 
 	logs := append(infraLogs, poolLogs...)

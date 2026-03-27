@@ -32,7 +32,7 @@ func (s *Scanner) handlePoolCreated(vLog types.Log) {
 
 	token0 := common.BytesToAddress(vLog.Data[0:32])
 	token1 := common.BytesToAddress(vLog.Data[32:64])
-	// index := new(big.Int).SetBytes(vLog.Data[64:96])
+	poolIndex := new(big.Int).SetBytes(vLog.Data[64:96]).Int64()              // uint32
 	tickLower := int32(new(big.Int).SetBytes(vLog.Data[96:128]).Int64())  // int24
 	tickUpper := int32(new(big.Int).SetBytes(vLog.Data[128:160]).Int64()) // int24
 	fee := new(big.Int).SetBytes(vLog.Data[160:192]).Int64()              // uint24
@@ -46,10 +46,10 @@ func (s *Scanner) handlePoolCreated(vLog types.Log) {
 
 	// Store in DB
 	_, err := s.DB.Exec(`
-		INSERT INTO pools (address, token0, token1, fee, tick_lower, tick_upper, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO pools (address, pool_index, token0, token1, fee, tick_lower, tick_upper, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (address) DO NOTHING
-	`, poolAddr.Hex(), token0.Hex(), token1.Hex(), fee, tickLower, tickUpper, time.Now())
+	`, poolAddr.Hex(), poolIndex, token0.Hex(), token1.Hex(), fee, tickLower, tickUpper, time.Now())
 
 	if err != nil {
 		log.Printf("Error inserting pool: %v", err)

@@ -66,4 +66,49 @@ interface ISwapRouter is ISwapCallback {
     function quoteExactOutput(
         QuoteExactOutputParams calldata params
     ) external returns (uint256 amountIn);
+
+    /// @notice 批量调用 Router 自身方法（Uniswap 风格）：按顺序 delegatecall 执行 data 中的每一项调用数据。
+    /// @dev 该方法为 payable，可与需要 ETH/value 的子调用一起使用；返回每个子调用的原始返回值 bytes。
+    function multicall(
+        bytes[] calldata data
+    ) external payable returns (bytes[] memory results);
+
+    /// @notice 将本次调用携带的 ETH 全部包装成 WETH9，WETH 保留在 Router 中，便于后续 multicall 子调用使用。
+    function wrapETH() external payable;
+
+    /// @notice 将 Router 持有的全部 WETH9 解包为 ETH 并转给 recipient。
+    function unwrapWETH9(
+        uint256 amountMinimum,
+        address recipient
+    ) external payable;
+
+    /// @notice 将 Router 当前持有的 ETH 退回给调用者。
+    function refundETH() external payable;
+
+    /// @notice 将 Router 持有的指定 ERC20 全部转给 recipient。
+    function sweepToken(
+        address token,
+        uint256 amountMinimum,
+        address recipient
+    ) external payable;
+
+    /// @notice 使用 EIP-2612 permit 为 Router 授权，无需单独发 approve 交易。
+    function selfPermit(
+        address token,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external payable;
+
+    /// @notice 当 allowance 不足时才执行 permit，避免重复签名/调用。
+    function selfPermitIfNecessary(
+        address token,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external payable;
 }

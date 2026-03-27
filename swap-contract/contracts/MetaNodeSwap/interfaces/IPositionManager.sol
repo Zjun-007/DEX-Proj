@@ -3,6 +3,7 @@ pragma solidity ^0.8.24;
 pragma abicoder v2;
 
 import "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import "./IPoolManager.sol";
 
 interface IPositionManager is IERC721 {
     struct PositionInfo {
@@ -49,11 +50,47 @@ interface IPositionManager is IERC721 {
             uint256 amount1
         );
 
+    function addLiquidity(
+        MintParams calldata params
+    )
+        external
+        payable
+        returns (
+            uint256 positionId,
+            uint128 liquidity,
+            uint256 amount0,
+            uint256 amount1
+        );
+
+    function createAndAddLiquidity(
+        IPoolManager.CreateAndInitializeParams calldata poolParams,
+        MintParams calldata mintParams
+    )
+        external
+        payable
+        returns (
+            uint256 positionId,
+            uint128 liquidity,
+            uint256 amount0,
+            uint256 amount1
+        );
+
     function burn(
         uint256 positionId
     ) external returns (uint256 amount0, uint256 amount1);
 
     function collect(
+        uint256 positionId,
+        address recipient
+    ) external returns (uint256 amount0, uint256 amount1);
+
+    function removeLiquidity(
+        uint256 positionId,
+        address recipient,
+        bool collectAfterBurn
+    ) external returns (uint256 amount0, uint256 amount1);
+
+    function collectLiquidity(
         uint256 positionId,
         address recipient
     ) external returns (uint256 amount0, uint256 amount1);

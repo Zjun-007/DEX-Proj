@@ -7,12 +7,14 @@ CREATE TABLE IF NOT EXISTS tokens (
     symbol TEXT,
     name TEXT,
     decimals INT,
+    supports_permit BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Pools table
 CREATE TABLE IF NOT EXISTS pools (
     address TEXT PRIMARY KEY,
+    pool_index INT DEFAULT 0,
     token0 TEXT REFERENCES tokens(address),
     token1 TEXT REFERENCES tokens(address),
     fee INT NOT NULL,
@@ -121,11 +123,13 @@ COMMENT ON COLUMN tokens.address IS '代币合约地址，作为主键';
 COMMENT ON COLUMN tokens.symbol IS '代币符号，如USDT、ETH等';
 COMMENT ON COLUMN tokens.name IS '代币全称';
 COMMENT ON COLUMN tokens.decimals IS '代币精度，通常为18';
+COMMENT ON COLUMN tokens.supports_permit IS '是否支持 EIP-2612 permit（通过 nonces + DOMAIN_SEPARATOR 探测）';
 
 -- Pools table: 流动性池表
 -- 存储交易对的流动性池信息，包括两个代币、手续费率、价格区间、当前价格和流动性等
 COMMENT ON TABLE pools IS '流动性池表：存储交易对的流动性池信息，包括代币对、手续费率、价格区间、当前价格和总流动性';
 COMMENT ON COLUMN pools.address IS '流动性池合约地址，作为主键';
+COMMENT ON COLUMN pools.pool_index IS '同一 token0/token1 交易对下的池子索引（对应合约 getPool 的 index）';
 COMMENT ON COLUMN pools.token0 IS '交易对中的第一个代币地址（按地址排序）';
 COMMENT ON COLUMN pools.token1 IS '交易对中的第二个代币地址（按地址排序）';
 COMMENT ON COLUMN pools.fee IS '手续费率，以基点为单位（如3000表示0.3%）';
@@ -207,7 +211,18 @@ ADD COLUMN IF NOT EXISTS reserve0 NUMERIC DEFAULT 0;
 ALTER TABLE pools 
 ADD COLUMN IF NOT EXISTS reserve1 NUMERIC DEFAULT 0;
 
+-- Migration: Add pool_index column to pools table
+ALTER TABLE pools
+ADD COLUMN IF NOT EXISTS pool_index INT DEFAULT 0;
+
+-- Migration: Add supports_permit column to tokens table
+ALTER TABLE tokens
+ADD COLUMN IF NOT EXISTS supports_permit BOOLEAN DEFAULT FALSE;
+
 -- 添加注释
 COMMENT ON COLUMN pools.reserve0 IS '池子中token0的余额（通过调用token0.balanceOf(pool)获取）';
 COMMENT ON COLUMN pools.reserve1 IS '池子中token1的余额（通过调用token1.balanceOf(pool)获取）';
+
+-- 索引：便于按交易对+索引快速定位池子
+CREATE INDEX IF NOT EXISTS idx_pools_token_pair_index ON pools(token0, token1, pool_index);
 

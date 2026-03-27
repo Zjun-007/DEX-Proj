@@ -5,11 +5,12 @@ pragma abicoder v2;
 import "./interfaces/IPoolManager.sol";
 import "./Factory.sol";
 import "./interfaces/IPool.sol";
+import "./base/Multicall.sol";
 
 /// @title PoolManager
 /// @notice 池子管理合约：继承 Factory，在创建池子能力之上增加「交易对列表」与「全量池子信息查询」，并支持一键创建并初始化池子（若不存在则创建并设初始价格）。
 /// @dev 前端/聚合器通过 getPairs/getAllPools 拉取所有交易对与池子状态；createAndInitializePoolIfNecessary 便于首次为某交易对建池并设价。
-contract PoolManager is Factory, IPoolManager {
+contract PoolManager is Factory, IPoolManager, Multicall {
     /// @notice 已存在的交易对列表（每个 Pair 仅记录一次，与 pools[token0][token1] 的多个池子对应）。
     Pair[] public pairs;
 

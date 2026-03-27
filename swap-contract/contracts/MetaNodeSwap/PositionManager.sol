@@ -12,11 +12,12 @@ import "./libraries/FixedPoint128.sol";
 import "./interfaces/IPositionManager.sol";
 import "./interfaces/IPool.sol";
 import "./interfaces/IPoolManager.sol";
+import "./base/Multicall.sol";
 
 /// @title PositionManager
 /// @notice 头寸管理合约：将「流动性头寸」铸成 ERC721 NFT，LP 通过 mint 注入流动性获得 NFT，通过 burn 撤出流动性、通过 collect 领取手续费与退出代币。
 /// @dev 实际流动性在 Pool 中，本合约以 NFT 持有者为 owner 代理与 Pool 交互；实现 IMintCallback，在 Pool.mint 回调中从 payer 转入 token0/token1。
-contract PositionManager is IPositionManager, ERC721 {
+contract PositionManager is IPositionManager, ERC721, Multicall {
     /// @notice PoolManager 地址，用于根据 (token0, token1, index) 解析池子并执行 mint/burn/collect。
     IPoolManager public poolManager;
 
@@ -77,67 +78,82 @@ contract PositionManager is IPositionManager, ERC721 {
             uint256 amount1
         )
     {
-        // mint 一个 NFT 作为 position 发给 LP
-        // NFT 的 tokenId 就是 positionId
-        // 通过 MintParams 里面的 token0 和 token1 以及 index 获取对应的 Pool
-        // 调用 poolManager 的 getPool 方法获取 Pool 地址
-        address _pool = poolManager.getPool(
-            params.token0,
-            params.token1,
-            params.index
-        );
-        IPool pool = IPool(_pool);
-
-        // 通过获取 pool 相关信息，结合 params.amount0Desired 和 params.amount1Desired 计算这次要注入的流动性
-
-        uint160 sqrtPriceX96 = pool.sqrtPriceX96();
-        uint160 sqrtRatioAX96 = TickMath.getSqrtPriceAtTick(pool.tickLower());
-        uint160 sqrtRatioBX96 = TickMath.getSqrtPriceAtTick(pool.tickUpper());
-
-        liquidity = LiquidityAmounts.getLiquidityForAmounts(
-            sqrtPriceX96,
-            sqrtRatioAX96,
-            sqrtRatioBX96,
-            params.amount0Desired,
-            params.amount1Desired
-        );
-
-        // data 是 mint 后回调 PositionManager 会额外带的数据
-        // 需要 PoistionManger 实现回调，在回调中给 Pool 打钱
-        bytes memory data = abi.encode(
-            params.token0,
-            params.token1,
-            params.index,
-            msg.sender
-        );
-
-        (amount0, amount1) = pool.mint(address(this), liquidity, data);
-
-        _mint(params.recipient, (positionId = _nextId++));
-
-        (
-            ,
-            uint256 feeGrowthInside0LastX128,
-            uint256 feeGrowthInside1LastX128,
-            ,
-
-        ) = pool.getPosition(address(this));
-
-        positions[positionId] = PositionInfo({
-            id: positionId,
-            owner: params.recipient,
+        MintParams memory mintParams = MintParams({
             token0: params.token0,
             token1: params.token1,
             index: params.index,
-            fee: pool.fee(),
-            liquidity: liquidity,
-            tickLower: pool.tickLower(),
-            tickUpper: pool.tickUpper(),
-            tokensOwed0: 0,
-            tokensOwed1: 0,
-            feeGrowthInside0LastX128: feeGrowthInside0LastX128,
-            feeGrowthInside1LastX128: feeGrowthInside1LastX128
+            amount0Desired: params.amount0Desired,
+            amount1Desired: params.amount1Desired,
+            recipient: params.recipient,
+            deadline: params.deadline
         });
+        return _mintPosition(mintParams, msg.sender);
+    }
+
+    function addLiquidity(
+        MintParams calldata params
+    )
+        external
+        payable
+        override
+        checkDeadline(params.deadline)
+        returns (
+            uint256 positionId,
+            uint128 liquidity,
+            uint256 amount0,
+            uint256 amount1
+        )
+    {
+        MintParams memory mintParams = MintParams({
+            token0: params.token0,
+            token1: params.token1,
+            index: params.index,
+            amount0Desired: params.amount0Desired,
+            amount1Desired: params.amount1Desired,
+            recipient: params.recipient,
+            deadline: params.deadline
+        });
+        return _mintPosition(mintParams, msg.sender);
+    }
+
+    function createAndAddLiquidity(
+        IPoolManager.CreateAndInitializeParams calldata poolParams,
+        MintParams calldata mintParams
+    )
+        external
+        payable
+        override
+        checkDeadline(mintParams.deadline)
+        returns (
+            uint256 positionId,
+            uint128 liquidity,
+            uint256 amount0,
+            uint256 amount1
+        )
+    {
+        require(
+            mintParams.token0 == poolParams.token0 &&
+                mintParams.token1 == poolParams.token1,
+            "Token mismatch"
+        );
+        address poolAddress = poolManager.createAndInitializePoolIfNecessary(
+            poolParams
+        );
+        uint32 index = _resolvePoolIndex(
+            poolParams.token0,
+            poolParams.token1,
+            poolAddress
+        );
+        MintParams memory mintCall = MintParams({
+            token0: mintParams.token0,
+            token1: mintParams.token1,
+            index: index,
+            amount0Desired: mintParams.amount0Desired,
+            amount1Desired: mintParams.amount1Desired,
+            recipient: mintParams.recipient,
+            deadline: mintParams.deadline
+        });
+        return _mintPosition(mintCall, msg.sender);
     }
 
     modifier isAuthorizedForToken(uint256 tokenId) {
@@ -158,6 +174,12 @@ contract PositionManager is IPositionManager, ERC721 {
         isAuthorizedForToken(positionId)
         returns (uint256 amount0, uint256 amount1)
     {
+        return _burnPosition(positionId);
+    }
+
+    function _burnPosition(
+        uint256 positionId
+    ) private returns (uint256 amount0, uint256 amount1) {
         PositionInfo storage position = positions[positionId];
         // 通过 isAuthorizedForToken 检查 positionId 是否有权限
         // 移除流动性，但是 token 还是保留在 pool 中，需要再调用 collect 方法才能取回 token
@@ -223,6 +245,13 @@ contract PositionManager is IPositionManager, ERC721 {
         isAuthorizedForToken(positionId)
         returns (uint256 amount0, uint256 amount1)
     {
+        return _collectPosition(positionId, recipient);
+    }
+
+    function _collectPosition(
+        uint256 positionId,
+        address recipient
+    ) private returns (uint256 amount0, uint256 amount1) {
         // 通过 isAuthorizedForToken 检查 positionId 是否有权限
         // 调用 Pool 的方法给 LP 退流动性
         PositionInfo storage position = positions[positionId];
@@ -247,6 +276,26 @@ contract PositionManager is IPositionManager, ERC721 {
         }
     }
 
+    function removeLiquidity(
+        uint256 positionId,
+        address recipient,
+        bool collectAfterBurn
+    ) external override returns (uint256 amount0, uint256 amount1) {
+        require(_isAuthorized(ERC721.ownerOf(positionId), msg.sender, positionId), "Not approved");
+        (amount0, amount1) = _burnPosition(positionId);
+        if (collectAfterBurn) {
+            _collectPosition(positionId, recipient);
+        }
+    }
+
+    function collectLiquidity(
+        uint256 positionId,
+        address recipient
+    ) external override returns (uint256 amount0, uint256 amount1) {
+        require(_isAuthorized(ERC721.ownerOf(positionId), msg.sender, positionId), "Not approved");
+        return _collectPosition(positionId, recipient);
+    }
+
     /// @notice Pool.mint 的回调：从 data 解码出 token0、token1、index、payer，校验调用方为合法池子后，从 payer 向 Pool 转入 amount0/amount1；用户须已对 PositionManager 授权。
     function mintCallback(
         uint256 amount0,
@@ -266,5 +315,90 @@ contract PositionManager is IPositionManager, ERC721 {
         if (amount1 > 0) {
             IERC20(token1).transferFrom(payer, msg.sender, amount1);
         }
+    }
+
+    function _resolvePoolIndex(
+        address token0,
+        address token1,
+        address poolAddress
+    ) private view returns (uint32) {
+        IPoolManager.PoolInfo[] memory infos = poolManager.getAllPools();
+        for (uint256 i = 0; i < infos.length; i++) {
+            if (
+                infos[i].pool == poolAddress &&
+                infos[i].token0 == token0 &&
+                infos[i].token1 == token1
+            ) {
+                return infos[i].index;
+            }
+        }
+        revert("Pool index not found");
+    }
+
+    function _mintPosition(
+        MintParams memory params,
+        address payer
+    )
+        private
+        returns (
+            uint256 positionId,
+            uint128 liquidity,
+            uint256 amount0,
+            uint256 amount1
+        )
+    {
+        address _pool = poolManager.getPool(
+            params.token0,
+            params.token1,
+            params.index
+        );
+        IPool pool = IPool(_pool);
+
+        uint160 sqrtPriceX96 = pool.sqrtPriceX96();
+        uint160 sqrtRatioAX96 = TickMath.getSqrtPriceAtTick(pool.tickLower());
+        uint160 sqrtRatioBX96 = TickMath.getSqrtPriceAtTick(pool.tickUpper());
+
+        liquidity = LiquidityAmounts.getLiquidityForAmounts(
+            sqrtPriceX96,
+            sqrtRatioAX96,
+            sqrtRatioBX96,
+            params.amount0Desired,
+            params.amount1Desired
+        );
+
+        bytes memory data = abi.encode(
+            params.token0,
+            params.token1,
+            params.index,
+            payer
+        );
+
+        (amount0, amount1) = pool.mint(address(this), liquidity, data);
+
+        _mint(params.recipient, (positionId = _nextId++));
+
+        (
+            ,
+            uint256 feeGrowthInside0LastX128,
+            uint256 feeGrowthInside1LastX128,
+            ,
+
+        ) = pool.getPosition(address(this));
+
+        positions[positionId] = PositionInfo({
+            id: positionId,
+            owner: params.recipient,
+            token0: params.token0,
+            token1: params.token1,
+            index: params.index,
+            fee: pool.fee(),
+            liquidity: liquidity,
+            tickLower: pool.tickLower(),
+            tickUpper: pool.tickUpper(),
+            tokensOwed0: 0,
+            tokensOwed1: 0,
+            feeGrowthInside0LastX128: feeGrowthInside0LastX128,
+            feeGrowthInside1LastX128: feeGrowthInside1LastX128
+        });
     }
 }

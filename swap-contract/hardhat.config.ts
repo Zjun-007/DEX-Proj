@@ -1,7 +1,10 @@
 import { HardhatUserConfig } from "hardhat/config";
+import { config as dotenvConfig } from "dotenv";
 import "@nomicfoundation/hardhat-toolbox-viem";
 import "@nomicfoundation/hardhat-verify";
 import "hardhat-gas-reporter"
+
+dotenvConfig();
 
 const config: HardhatUserConfig = {
   solidity: {
@@ -20,8 +23,14 @@ const config: HardhatUserConfig = {
       // accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"],
     },
     sepolia: {
-      url: "https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l",
-      accounts: ["c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"], // 替换为你的钱包私钥
+      url:
+        process.env.SEPOLIA_RPC_URL ||
+        "https://ethereum-sepolia-rpc.publicnode.com",
+      accounts: [
+        (process.env.PRIVATE_KEY ||
+          "c3403525339818ca6d633b409c2f8e31d24250b303f97311b3e2b3bc73516c1f"
+        ).replace(/^0x/, ""),
+      ],
     },
   },
   // 使用单 API Key 启用 Etherscan API V2（V1 已弃用）

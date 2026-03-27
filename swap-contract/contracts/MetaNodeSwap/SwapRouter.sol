@@ -3,20 +3,133 @@ pragma solidity ^0.8.24;
 pragma abicoder v2;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 
 import "./interfaces/ISwapRouter.sol";
 import "./interfaces/IPool.sol";
 import "./interfaces/IPoolManager.sol";
+import "./interfaces/IWETH9.sol";
+import "./libraries/TransferHelper.sol";
+import "./base/Multicall.sol";
 
 /// @title SwapRouter
 /// @notice 兑换路由合约：面向用户提供「精确输入」「精确输出」兑换接口，支持按 indexPath 在多个池子中顺序成交；并实现 Pool 的 swap 回调，从用户转入输入代币。
 /// @dev 报价接口 quoteExactInput/quoteExactOutput 通过故意 revert 携带 (amount0, amount1) 供链下解析，调用前需理解其 revert 语义。
-contract SwapRouter is ISwapRouter {
+contract SwapRouter is ISwapRouter, Multicall {
     /// @notice 池子管理器，用于根据 (tokenIn, tokenOut, index) 解析池子并执行 swap。
     IPoolManager public poolManager;
+    /// @notice WETH9 合约地址，用于 ETH/WETH 包装与解包。
+    address public immutable WETH9;
 
-    constructor(address _poolManager) {
+    constructor(address _poolManager, address _weth9) {
         poolManager = IPoolManager(_poolManager);
+        WETH9 = _weth9;
+    }
+
+    receive() external payable {
+        require(msg.sender == WETH9, "Not WETH9");
+    }
+
+    function multicall(
+        bytes[] calldata data
+    )
+        public
+        payable
+        override(ISwapRouter, Multicall)
+        returns (bytes[] memory results)
+    {
+        return super.multicall(data);
+    }
+
+    function wrapETH() external payable override {
+        require(msg.value > 0, "No ETH");
+        IWETH9(WETH9).deposit{value: msg.value}();
+    }
+
+    function unwrapWETH9(
+        uint256 amountMinimum,
+        address recipient
+    ) external payable override {
+        require(recipient != address(0), "Invalid recipient");
+        uint256 balanceWETH = IERC20(WETH9).balanceOf(address(this));
+        require(balanceWETH >= amountMinimum, "Insufficient WETH9");
+        if (balanceWETH > 0) {
+            IWETH9(WETH9).withdraw(balanceWETH);
+            TransferHelper.safeTransferETH(recipient, balanceWETH);
+        }
+    }
+
+    function refundETH() external payable override {
+        if (address(this).balance > 0) {
+            TransferHelper.safeTransferETH(msg.sender, address(this).balance);
+        }
+    }
+
+    function sweepToken(
+        address token,
+        uint256 amountMinimum,
+        address recipient
+    ) external payable override {
+        require(recipient != address(0), "Invalid recipient");
+        uint256 balanceToken = IERC20(token).balanceOf(address(this));
+        require(balanceToken >= amountMinimum, "Insufficient token");
+        if (balanceToken > 0) {
+            TransferHelper.safeTransfer(token, recipient, balanceToken);
+        }
+    }
+
+    function selfPermit(
+        address token,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external payable override {
+        IERC20Permit(token).permit(
+            msg.sender,
+            address(this),
+            value,
+            deadline,
+            v,
+            r,
+            s
+        );
+    }
+
+    function selfPermitIfNecessary(
+        address token,
+        uint256 value,
+        uint256 deadline,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external payable override {
+        if (IERC20(token).allowance(msg.sender, address(this)) < value) {
+            IERC20Permit(token).permit(
+                msg.sender,
+                address(this),
+                value,
+                deadline,
+                v,
+                r,
+                s
+            );
+        }
+    }
+
+    function _resolvePayer(
+        address tokenIn,
+        address recipient
+    ) private view returns (address payer) {
+        if (recipient == address(0)) {
+            return address(0);
+        }
+        if (tokenIn == WETH9 && msg.value > 0) {
+            // multicall 场景下，允许先 wrapETH 后直接由 Router 支付 WETH。
+            return address(this);
+        }
+        return msg.sender;
     }
 
     /// @dev 解析报价 revert 中的 (amount0, amount1)，用于 quote 类接口的链下解析。
@@ -57,6 +170,31 @@ contract SwapRouter is ISwapRouter {
         }
     }
 
+    function _swapSingle(
+        address tokenIn,
+        address tokenOut,
+        uint32 index,
+        address recipient,
+        bool zeroForOne,
+        int256 amountSpecified,
+        uint160 sqrtPriceLimitX96,
+        address payer
+    ) private returns (int256 amount0, int256 amount1) {
+        address poolAddress = poolManager.getPool(tokenIn, tokenOut, index);
+        require(poolAddress != address(0), "Pool not found");
+
+        bytes memory data = abi.encode(tokenIn, tokenOut, index, payer);
+        return
+            this.swapInPool(
+                IPool(poolAddress),
+                recipient,
+                zeroForOne,
+                amountSpecified,
+                sqrtPriceLimitX96,
+                data
+            );
+    }
+
     /// @notice 精确输入兑换：指定输入代币数量与最少输出数量，按 indexPath 依次在多个池子中兑换，满足 amountOut >= amountOutMinimum 才成功；用户需对 SwapRouter 授权输入代币。
     /// @param params 包含 tokenIn、tokenOut、indexPath、recipient、amountIn、amountOutMinimum、sqrtPriceLimitX96 等
     /// @return amountOut 实际得到的输出代币数量
@@ -68,37 +206,19 @@ contract SwapRouter is ISwapRouter {
 
         // 根据 tokenIn 和 tokenOut 的大小关系，确定是从 token0 到 token1 还是从 token1 到 token0
         bool zeroForOne = params.tokenIn < params.tokenOut;
+        address payer = _resolvePayer(params.tokenIn, params.recipient);
 
         // 遍历指定的每一个 pool
         for (uint256 i = 0; i < params.indexPath.length; i++) {
-            address poolAddress = poolManager.getPool(
-                params.tokenIn,
-                params.tokenOut,
-                params.indexPath[i]
-            );
-
-            // 如果 pool 不存在，则抛出错误
-            require(poolAddress != address(0), "Pool not found");
-
-            // 获取 pool 实例
-            IPool pool = IPool(poolAddress);
-
-            // 构造 swapCallback 函数需要的参数
-            bytes memory data = abi.encode(
+            (int256 amount0, int256 amount1) = _swapSingle(
                 params.tokenIn,
                 params.tokenOut,
                 params.indexPath[i],
-                params.recipient == address(0) ? address(0) : msg.sender
-            );
-
-            // 调用 pool 的 swap 函数，进行交换，并拿到返回的 token0 和 token1 的数量
-            (int256 amount0, int256 amount1) = this.swapInPool(
-                pool,
                 params.recipient,
                 zeroForOne,
                 int256(amountIn),
                 params.sqrtPriceLimitX96,
-                data
+                payer
             );
 
             // 更新 amountIn 和 amountOut
@@ -132,37 +252,19 @@ contract SwapRouter is ISwapRouter {
 
         // 根据 tokenIn 和 tokenOut 的大小关系，确定是从 token0 到 token1 还是从 token1 到 token0
         bool zeroForOne = params.tokenIn < params.tokenOut;
+        address payer = _resolvePayer(params.tokenIn, params.recipient);
 
         // 遍历指定的每一个 pool
         for (uint256 i = 0; i < params.indexPath.length; i++) {
-            address poolAddress = poolManager.getPool(
-                params.tokenIn,
-                params.tokenOut,
-                params.indexPath[i]
-            );
-
-            // 如果 pool 不存在，则抛出错误
-            require(poolAddress != address(0), "Pool not found");
-
-            // 获取 pool 实例
-            IPool pool = IPool(poolAddress);
-
-            // 构造 swapCallback 函数需要的参数
-            bytes memory data = abi.encode(
+            (int256 amount0, int256 amount1) = _swapSingle(
                 params.tokenIn,
                 params.tokenOut,
                 params.indexPath[i],
-                params.recipient == address(0) ? address(0) : msg.sender
-            );
-
-            // 调用 pool 的 swap 函数，进行交换，并拿到返回的 token0 和 token1 的数量
-            (int256 amount0, int256 amount1) = this.swapInPool(
-                pool,
                 params.recipient,
                 zeroForOne,
                 -int256(amountOut),
                 params.sqrtPriceLimitX96,
-                data
+                payer
             );
 
             // 更新 amountOut 和 amountIn
@@ -259,9 +361,24 @@ contract SwapRouter is ISwapRouter {
             }
         }
 
-        // 正常交易，转账给交易池
-        if (amountToPay > 0) {
-            IERC20(tokenIn).transferFrom(payer, _pool, amountToPay);
+        if (amountToPay == 0) {
+            return;
         }
+
+        // 若 payer 为 Router，则从 Router 当前余额中支付（用于 wrapETH -> swap 组合路径）。
+        if (payer == address(this)) {
+            TransferHelper.safeTransfer(tokenIn, _pool, amountToPay);
+            return;
+        }
+
+        // 若支付 token 为 WETH9 且 Router 当前持有 ETH，可在回调内即时包装后支付。
+        if (tokenIn == WETH9 && address(this).balance >= amountToPay) {
+            IWETH9(WETH9).deposit{value: amountToPay}();
+            TransferHelper.safeTransfer(tokenIn, _pool, amountToPay);
+            return;
+        }
+
+        // 普通 ERC20 支付路径：从 payer 拉取 tokenIn 到池子。
+        TransferHelper.safeTransferFrom(tokenIn, payer, _pool, amountToPay);
     }
 }

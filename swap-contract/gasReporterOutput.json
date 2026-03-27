@@ -80,6 +80,214 @@
     "gasData": [],
     "numberOfCalls": 0
    },
+   "MetaNodeManager_f3c78579": {
+    "key": "f3c78579",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "addLiquidity",
+    "fnSig": "addLiquidity((address,address,uint32,uint256,uint256,address,uint256))",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_4ec00ea3": {
+    "key": "4ec00ea3",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "collectLiquidity",
+    "fnSig": "collectLiquidity(uint256,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_72e85890": {
+    "key": "72e85890",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "createAndAddLiquidity",
+    "fnSig": "createAndAddLiquidity((address,address,uint24,int24,int24,uint160),(address,address,uint32,uint256,uint256,address,uint256))",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_effc30be": {
+    "key": "effc30be",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "createPool",
+    "fnSig": "createPool((address,address,uint24,int24,int24,uint160))",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_bbc1e97e": {
+    "key": "bbc1e97e",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "execute",
+    "fnSig": "execute(((address,address,uint24,int24,int24,uint160),(address,address,uint32,uint256,uint256,address,uint256),bool,(address,address,uint32[],address,uint256,uint256,uint256,uint160)))",
+    "intrinsicGas": [
+     26840
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     2930246
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 2930246,
+    "calldataGasAverage": 0,
+    "min": 2930246,
+    "max": 2930246
+   },
+   "MetaNodeManager_ac9650d8": {
+    "key": "ac9650d8",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "multicall",
+    "fnSig": "multicall(bytes[])",
+    "intrinsicGas": [
+     28232,
+     25528
+    ],
+    "callData": [
+     0,
+     0
+    ],
+    "gasData": [
+     2791292,
+     2906416
+    ],
+    "numberOfCalls": 2,
+    "executionGasAverage": 2848854,
+    "calldataGasAverage": 0,
+    "min": 2791292,
+    "max": 2906416
+   },
+   "MetaNodeManager_dc4c90d3": {
+    "key": "dc4c90d3",
+    "isCall": true,
+    "contract": "MetaNodeManager",
+    "method": "poolManager",
+    "fnSig": "poolManager()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_791b98bc": {
+    "key": "791b98bc",
+    "isCall": true,
+    "contract": "MetaNodeManager",
+    "method": "positionManager",
+    "fnSig": "positionManager()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_22fd64a0": {
+    "key": "22fd64a0",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "refundToken",
+    "fnSig": "refundToken(address,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_6bbe6b1e": {
+    "key": "6bbe6b1e",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "removeLiquidity",
+    "fnSig": "removeLiquidity(uint256,address,bool)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_f3995c67": {
+    "key": "f3995c67",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "selfPermit",
+    "fnSig": "selfPermit(address,uint256,uint256,uint8,bytes32,bytes32)",
+    "intrinsicGas": [
+     22972
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     78076
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 78076,
+    "calldataGasAverage": 0,
+    "min": 78076,
+    "max": 78076
+   },
+   "MetaNodeManager_c2e3140a": {
+    "key": "c2e3140a",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "selfPermitIfNecessary",
+    "fnSig": "selfPermitIfNecessary(address,uint256,uint256,uint8,bytes32,bytes32)",
+    "intrinsicGas": [
+     22240
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     28489
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 28489,
+    "calldataGasAverage": 0,
+    "min": 28489,
+    "max": 28489
+   },
+   "MetaNodeManager_19212d1a": {
+    "key": "19212d1a",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "swapExactInput",
+    "fnSig": "swapExactInput((address,address,uint32[],address,uint256,uint256,uint256,uint160))",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_bf481a9c": {
+    "key": "bf481a9c",
+    "isCall": false,
+    "contract": "MetaNodeManager",
+    "method": "swapExactOutput",
+    "fnSig": "swapExactOutput((address,address,uint32[],address,uint256,uint256,uint256,uint160))",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "MetaNodeManager_c31c9c07": {
+    "key": "c31c9c07",
+    "isCall": true,
+    "contract": "MetaNodeManager",
+    "method": "swapRouter",
+    "fnSig": "swapRouter()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
    "Pool_46141319": {
     "key": "46141319",
     "isCall": true,
@@ -295,41 +503,10 @@
     "contract": "PoolManager",
     "method": "createAndInitializePoolIfNecessary",
     "fnSig": "createAndInitializePoolIfNecessary((address,address,uint24,int24,int24,uint160))",
-    "intrinsicGas": [
-     22384,
-     22384,
-     22384,
-     22384,
-     22384,
-     22384,
-     22384,
-     22384
-    ],
-    "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "gasData": [
-     2277663,
-     2277663,
-     2277663,
-     2277663,
-     2355602,
-     2355602,
-     2355602,
-     2355602
-    ],
-    "numberOfCalls": 8,
-    "executionGasAverage": 2316633,
-    "calldataGasAverage": 0,
-    "min": 2277663,
-    "max": 2355602
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "PoolManager_0c2d4e4e": {
     "key": "0c2d4e4e",
@@ -375,6 +552,17 @@
     "gasData": [],
     "numberOfCalls": 0
    },
+   "PoolManager_ac9650d8": {
+    "key": "ac9650d8",
+    "isCall": false,
+    "contract": "PoolManager",
+    "method": "multicall",
+    "fnSig": "multicall(bytes[])",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
    "PoolManager_b91ac788": {
     "key": "b91ac788",
     "isCall": true,
@@ -392,6 +580,17 @@
     "contract": "PoolManager",
     "method": "pools",
     "fnSig": "pools(address,address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "PositionManager_f3c78579": {
+    "key": "f3c78579",
+    "isCall": false,
+    "contract": "PositionManager",
+    "method": "addLiquidity",
+    "fnSig": "addLiquidity((address,address,uint32,uint256,uint256,address,uint256))",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -436,6 +635,28 @@
     "contract": "PositionManager",
     "method": "collect",
     "fnSig": "collect(uint256,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "PositionManager_4ec00ea3": {
+    "key": "4ec00ea3",
+    "isCall": false,
+    "contract": "PositionManager",
+    "method": "collectLiquidity",
+    "fnSig": "collectLiquidity(uint256,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "PositionManager_72e85890": {
+    "key": "72e85890",
+    "isCall": false,
+    "contract": "PositionManager",
+    "method": "createAndAddLiquidity",
+    "fnSig": "createAndAddLiquidity((address,address,uint24,int24,int24,uint160),(address,address,uint32,uint256,uint256,address,uint256))",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -507,6 +728,17 @@
     "gasData": [],
     "numberOfCalls": 0
    },
+   "PositionManager_ac9650d8": {
+    "key": "ac9650d8",
+    "isCall": false,
+    "contract": "PositionManager",
+    "method": "multicall",
+    "fnSig": "multicall(bytes[])",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
    "PositionManager_06fdde03": {
     "key": "06fdde03",
     "isCall": true,
@@ -546,6 +778,17 @@
     "contract": "PositionManager",
     "method": "positions",
     "fnSig": "positions(uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "PositionManager_6bbe6b1e": {
+    "key": "6bbe6b1e",
+    "isCall": false,
+    "contract": "PositionManager",
+    "method": "removeLiquidity",
+    "fnSig": "removeLiquidity(uint256,address,bool)",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -628,26 +871,27 @@
     "gasData": [],
     "numberOfCalls": 0
    },
+   "SwapRouter_4aa4a4fc": {
+    "key": "4aa4a4fc",
+    "isCall": true,
+    "contract": "SwapRouter",
+    "method": "WETH9",
+    "fnSig": "WETH9()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
    "SwapRouter_6c207ad0": {
     "key": "6c207ad0",
     "isCall": false,
     "contract": "SwapRouter",
     "method": "exactInput",
     "fnSig": "exactInput((address,address,uint32[],address,uint256,uint256,uint256,uint160))",
-    "intrinsicGas": [
-     23500
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     151393
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 151393,
-    "calldataGasAverage": 0,
-    "min": 151393,
-    "max": 151393
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "SwapRouter_a8a590fd": {
     "key": "a8a590fd",
@@ -655,20 +899,21 @@
     "contract": "SwapRouter",
     "method": "exactOutput",
     "fnSig": "exactOutput((address,address,uint32[],address,uint256,uint256,uint256,uint160))",
-    "intrinsicGas": [
-     23572
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     150150
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 150150,
-    "calldataGasAverage": 0,
-    "min": 150150,
-    "max": 150150
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_ac9650d8": {
+    "key": "ac9650d8",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "multicall",
+    "fnSig": "multicall(bytes[])",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "SwapRouter_dc4c90d3": {
     "key": "dc4c90d3",
@@ -703,6 +948,39 @@
     "gasData": [],
     "numberOfCalls": 0
    },
+   "SwapRouter_12210e8a": {
+    "key": "12210e8a",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "refundETH",
+    "fnSig": "refundETH()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_f3995c67": {
+    "key": "f3995c67",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "selfPermit",
+    "fnSig": "selfPermit(address,uint256,uint256,uint8,bytes32,bytes32)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_c2e3140a": {
+    "key": "c2e3140a",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "selfPermitIfNecessary",
+    "fnSig": "selfPermitIfNecessary(address,uint256,uint256,uint8,bytes32,bytes32)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
    "SwapRouter_fa483e72": {
     "key": "fa483e72",
     "isCall": false,
@@ -720,6 +998,39 @@
     "contract": "SwapRouter",
     "method": "swapInPool",
     "fnSig": "swapInPool(address,address,bool,int256,uint160,bytes)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_df2ab5bb": {
+    "key": "df2ab5bb",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "sweepToken",
+    "fnSig": "sweepToken(address,uint256,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_49404b7c": {
+    "key": "49404b7c",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "unwrapWETH9",
+    "fnSig": "unwrapWETH9(uint256,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "SwapRouter_a85ef678": {
+    "key": "a85ef678",
+    "isCall": false,
+    "contract": "SwapRouter",
+    "method": "wrapETH",
+    "fnSig": "wrapETH()",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -863,41 +1174,10 @@
     "contract": "TestLP",
     "method": "mint",
     "fnSig": "mint(address,uint128,address,address,address)",
-    "intrinsicGas": [
-     22760,
-     22760,
-     22760,
-     22760,
-     22760,
-     22748,
-     22760,
-     22760
-    ],
-    "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "gasData": [
-     164541,
-     164553,
-     164553,
-     164553,
-     164553,
-     164553,
-     164553,
-     164553
-    ],
-    "numberOfCalls": 8,
-    "executionGasAverage": 164552,
-    "calldataGasAverage": 0,
-    "min": 164541,
-    "max": 164553
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "TestLP_9f382e9b": {
     "key": "9f382e9b",
@@ -950,47 +1230,13 @@
     "method": "approve",
     "fnSig": "approve(address,uint256)",
     "intrinsicGas": [
-     21584,
-     21680,
-     21680,
-     21680,
-     21680,
      21644,
-     21584,
-     21680,
-     21680,
-     21680,
-     21680,
      21644,
-     21584,
-     21680,
-     21680,
-     21668,
-     21668,
-     21584,
-     21680,
-     21680,
-     21680,
-     21680
+     21644,
+     21644,
+     21644
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0,
      0,
      0,
@@ -998,34 +1244,17 @@
      0
     ],
     "gasData": [
-     46323,
-     46323,
-     46323,
-     46323,
      46383,
      46383,
-     46407,
-     46407,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419,
-     46419
+     46383,
+     46383,
+     46383
     ],
-    "numberOfCalls": 22,
-    "executionGasAverage": 46397,
+    "numberOfCalls": 5,
+    "executionGasAverage": 46383,
     "calldataGasAverage": 0,
-    "min": 46323,
-    "max": 46419
+    "min": 46383,
+    "max": 46383
    },
    "TestToken_70a08231": {
     "key": "70a08231",
@@ -1056,23 +1285,13 @@
     "method": "mint",
     "fnSig": "mint(address,uint256)",
     "intrinsicGas": [
-     21680,
-     21680,
-     21680,
-     21680,
-     21680,
-     21680,
-     21680,
-     21680,
-     21680,
-     21680
+     21644,
+     21644,
+     21644,
+     21644,
+     21644
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
      0,
      0,
      0,
@@ -1080,22 +1299,17 @@
      0
     ],
     "gasData": [
-     51345,
-     51345,
-     68445,
-     68445,
-     68445,
-     68445,
-     68445,
-     68445,
-     68445,
-     68445
+     68409,
+     68409,
+     68409,
+     68409,
+     68409
     ],
-    "numberOfCalls": 10,
-    "executionGasAverage": 65025,
+    "numberOfCalls": 5,
+    "executionGasAverage": 68409,
     "calldataGasAverage": 0,
-    "min": 51345,
-    "max": 68445
+    "min": 68409,
+    "max": 68409
    },
    "TestToken_06fdde03": {
     "key": "06fdde03",
@@ -1147,6 +1361,311 @@
     "contract": "TestToken",
     "method": "transferFrom",
     "fnSig": "transferFrom(address,address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_3644e515": {
+    "key": "3644e515",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "DOMAIN_SEPARATOR",
+    "fnSig": "DOMAIN_SEPARATOR()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_dd62ed3e": {
+    "key": "dd62ed3e",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "allowance",
+    "fnSig": "allowance(address,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_095ea7b3": {
+    "key": "095ea7b3",
+    "isCall": false,
+    "contract": "TestTokenPermit",
+    "method": "approve",
+    "fnSig": "approve(address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_70a08231": {
+    "key": "70a08231",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "balanceOf",
+    "fnSig": "balanceOf(address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_313ce567": {
+    "key": "313ce567",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "decimals",
+    "fnSig": "decimals()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_84b0196e": {
+    "key": "84b0196e",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "eip712Domain",
+    "fnSig": "eip712Domain()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_40c10f19": {
+    "key": "40c10f19",
+    "isCall": false,
+    "contract": "TestTokenPermit",
+    "method": "mint",
+    "fnSig": "mint(address,uint256)",
+    "intrinsicGas": [
+     21644
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     68522
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 68522,
+    "calldataGasAverage": 0,
+    "min": 68522,
+    "max": 68522
+   },
+   "TestTokenPermit_06fdde03": {
+    "key": "06fdde03",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "name",
+    "fnSig": "name()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_7ecebe00": {
+    "key": "7ecebe00",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "nonces",
+    "fnSig": "nonces(address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_d505accf": {
+    "key": "d505accf",
+    "isCall": false,
+    "contract": "TestTokenPermit",
+    "method": "permit",
+    "fnSig": "permit(address,address,uint256,uint256,uint8,bytes32,bytes32)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_95d89b41": {
+    "key": "95d89b41",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "symbol",
+    "fnSig": "symbol()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_18160ddd": {
+    "key": "18160ddd",
+    "isCall": true,
+    "contract": "TestTokenPermit",
+    "method": "totalSupply",
+    "fnSig": "totalSupply()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_a9059cbb": {
+    "key": "a9059cbb",
+    "isCall": false,
+    "contract": "TestTokenPermit",
+    "method": "transfer",
+    "fnSig": "transfer(address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "TestTokenPermit_23b872dd": {
+    "key": "23b872dd",
+    "isCall": false,
+    "contract": "TestTokenPermit",
+    "method": "transferFrom",
+    "fnSig": "transferFrom(address,address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_dd62ed3e": {
+    "key": "dd62ed3e",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "allowance",
+    "fnSig": "allowance(address,address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_095ea7b3": {
+    "key": "095ea7b3",
+    "isCall": false,
+    "contract": "WETH9",
+    "method": "approve",
+    "fnSig": "approve(address,uint256)",
+    "intrinsicGas": [
+     21632
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     46371
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 46371,
+    "calldataGasAverage": 0,
+    "min": 46371,
+    "max": 46371
+   },
+   "WETH9_70a08231": {
+    "key": "70a08231",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "balanceOf",
+    "fnSig": "balanceOf(address)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_313ce567": {
+    "key": "313ce567",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "decimals",
+    "fnSig": "decimals()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_d0e30db0": {
+    "key": "d0e30db0",
+    "isCall": false,
+    "contract": "WETH9",
+    "method": "deposit",
+    "fnSig": "deposit()",
+    "intrinsicGas": [
+     21064
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     67732
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 67732,
+    "calldataGasAverage": 0,
+    "min": 67732,
+    "max": 67732
+   },
+   "WETH9_06fdde03": {
+    "key": "06fdde03",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "name",
+    "fnSig": "name()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_95d89b41": {
+    "key": "95d89b41",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "symbol",
+    "fnSig": "symbol()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_18160ddd": {
+    "key": "18160ddd",
+    "isCall": true,
+    "contract": "WETH9",
+    "method": "totalSupply",
+    "fnSig": "totalSupply()",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_a9059cbb": {
+    "key": "a9059cbb",
+    "isCall": false,
+    "contract": "WETH9",
+    "method": "transfer",
+    "fnSig": "transfer(address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_23b872dd": {
+    "key": "23b872dd",
+    "isCall": false,
+    "contract": "WETH9",
+    "method": "transferFrom",
+    "fnSig": "transferFrom(address,address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "WETH9_2e1a7d4d": {
+    "key": "2e1a7d4d",
+    "isCall": false,
+    "contract": "WETH9",
+    "method": "withdraw",
+    "fnSig": "withdraw(uint256)",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -1749,6 +2268,11 @@
     "callData": []
    },
    {
+    "name": "IWETH9",
+    "gasData": [],
+    "callData": []
+   },
+   {
     "name": "LiquidityAmounts",
     "gasData": [],
     "callData": []
@@ -1774,7 +2298,48 @@
     "callData": []
    },
    {
+    "name": "MetaNodeManager",
+    "gasData": [
+     1676107,
+     1676107,
+     1676107,
+     1676107,
+     1676107,
+     1676107,
+     1676119,
+     1676119,
+     1676119,
+     1676119,
+     1676119,
+     1676119
+    ],
+    "callData": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "executionGasAverage": 1676113,
+    "calldataGasAverage": 0,
+    "min": 1676107,
+    "max": 1676119,
+    "percent": 5.6
+   },
+   {
     "name": "MNToken",
+    "gasData": [],
+    "callData": []
+   },
+   {
+    "name": "Multicall",
     "gasData": [],
     "callData": []
    },
@@ -1806,18 +2371,18 @@
    {
     "name": "PoolManager",
     "gasData": [
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167,
-     3901167
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124,
+     4052124
     ],
     "callData": [
      0,
@@ -1833,27 +2398,27 @@
      0,
      0
     ],
-    "executionGasAverage": 3901167,
+    "executionGasAverage": 4052124,
     "calldataGasAverage": 0,
-    "min": 3901167,
-    "max": 3901167,
-    "percent": 13
+    "min": 4052124,
+    "max": 4052124,
+    "percent": 13.5
    },
    {
     "name": "PositionManager",
     "gasData": [
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633,
-     2683633
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066,
+     3303066
     ],
     "callData": [
      0,
@@ -1869,11 +2434,11 @@
      0,
      0
     ],
-    "executionGasAverage": 2683633,
+    "executionGasAverage": 3303066,
     "calldataGasAverage": 0,
-    "min": 2683633,
-    "max": 2683633,
-    "percent": 8.9
+    "min": 3303066,
+    "max": 3303066,
+    "percent": 11
    },
    {
     "name": "SafeCast",
@@ -1913,18 +2478,18 @@
    {
     "name": "SwapRouter",
     "gasData": [
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941,
-     1220941
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875,
+     1834875
     ],
     "callData": [
      0,
@@ -1940,47 +2505,16 @@
      0,
      0
     ],
-    "executionGasAverage": 1220941,
+    "executionGasAverage": 1834875,
     "calldataGasAverage": 0,
-    "min": 1220941,
-    "max": 1220941,
-    "percent": 4.1
+    "min": 1834875,
+    "max": 1834875,
+    "percent": 6.1
    },
    {
     "name": "TestLP",
-    "gasData": [
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035,
-     455035
-    ],
-    "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "executionGasAverage": 455035,
-    "calldataGasAverage": 0,
-    "min": 455035,
-    "max": 455035,
-    "percent": 1.5
+    "gasData": [],
+    "callData": []
    },
    {
     "name": "TestSwap",
@@ -1990,15 +2524,6 @@
    {
     "name": "TestToken",
     "gasData": [
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
      545826,
      545826,
      545826,
@@ -2030,15 +2555,6 @@
      0,
      0,
      0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0
     ],
     "executionGasAverage": 545826,
@@ -2046,6 +2562,24 @@
     "min": 545826,
     "max": 545826,
     "percent": 1.8
+   },
+   {
+    "name": "TestTokenPermit",
+    "gasData": [
+     966137,
+     966137,
+     966137
+    ],
+    "callData": [
+     0,
+     0,
+     0
+    ],
+    "executionGasAverage": 966137,
+    "calldataGasAverage": 0,
+    "min": 966137,
+    "max": 966137,
+    "percent": 3.2
    },
    {
     "name": "TickMath",
@@ -2066,6 +2600,42 @@
     "name": "UnsafeMath",
     "gasData": [],
     "callData": []
+   },
+   {
+    "name": "WETH9",
+    "gasData": [
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626,
+     603626
+    ],
+    "callData": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "executionGasAverage": 603626,
+    "calldataGasAverage": 0,
+    "min": 603626,
+    "max": 603626,
+    "percent": 2
    }
   ]
  }

@@ -43,6 +43,20 @@ var erc20ABI = `[
 		"name": "balanceOf",
 		"outputs": [{"name": "", "type": "uint256"}],
 		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [{"name": "owner", "type": "address"}],
+		"name": "nonces",
+		"outputs": [{"name": "", "type": "uint256"}],
+		"type": "function"
+	},
+	{
+		"constant": true,
+		"inputs": [],
+		"name": "DOMAIN_SEPARATOR",
+		"outputs": [{"name": "", "type": "bytes32"}],
+		"type": "function"
 	}
 ]`
 
@@ -66,12 +80,13 @@ func (s *Scanner) ensureToken(addr common.Address) {
 	symbol := "UNK"
 	name := "Unknown"
 	decimals := int64(18)
+	supportsPermit := false
 
 	parsedABI, err := abi.JSON(strings.NewReader(erc20ABI))
 	if err != nil {
 		log.Printf("Error parsing ERC20 ABI: %v", err)
 		// 使用默认值插入
-		s.insertToken(addr, symbol, name, decimals)
+		s.insertToken(addr, symbol, name, decimals, false)
 		return
 	}
 
@@ -146,21 +161,59 @@ func (s *Scanner) ensureToken(addr common.Address) {
 		}
 	}
 
+	// 探测 EIP-2612 permit 支持：要求 nonces(owner) 与 DOMAIN_SEPARATOR() 都可调用。
+	// 该启发式可覆盖主流 ERC20Permit 实现，失败时视为不支持。
+	hasNonces := false
+	if noncesMethod, ok := parsedABI.Methods["nonces"]; ok {
+		data, err := parsedABI.Pack("nonces", addr)
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &addr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := noncesMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					hasNonces = true
+				}
+			}
+		}
+	}
+
+	hasDomainSeparator := false
+	if domainMethod, ok := parsedABI.Methods["DOMAIN_SEPARATOR"]; ok {
+		data, err := parsedABI.Pack("DOMAIN_SEPARATOR")
+		if err == nil {
+			result, err := s.Client.CallContract(ctx, ethereum.CallMsg{
+				To:   &addr,
+				Data: data,
+			}, nil)
+			if err == nil {
+				unpacked, err := domainMethod.Outputs.Unpack(result)
+				if err == nil && len(unpacked) > 0 {
+					hasDomainSeparator = true
+				}
+			}
+		}
+	}
+	supportsPermit = hasNonces && hasDomainSeparator
+
 	// 插入数据库
-	s.insertToken(addr, symbol, name, decimals)
+	s.insertToken(addr, symbol, name, decimals, supportsPermit)
 }
 
 // insertToken 将代币信息插入数据库
-func (s *Scanner) insertToken(addr common.Address, symbol, name string, decimals int64) {
+func (s *Scanner) insertToken(addr common.Address, symbol, name string, decimals int64, supportsPermit bool) {
 	_, err := s.DB.Exec(`
-		INSERT INTO tokens (address, symbol, name, decimals)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO tokens (address, symbol, name, decimals, supports_permit)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (address) DO NOTHING
-	`, addr.Hex(), symbol, name, decimals)
+	`, addr.Hex(), symbol, name, decimals, supportsPermit)
 	if err != nil {
 		log.Printf("Error inserting token: %v", err)
 	} else {
-		log.Printf("Inserted token: %s (symbol=%s, name=%s, decimals=%d)", addr.Hex(), symbol, name, decimals)
+		log.Printf("Inserted token: %s (symbol=%s, name=%s, decimals=%d, supports_permit=%t)",
+			addr.Hex(), symbol, name, decimals, supportsPermit)
 	}
 }
 
@@ -303,7 +356,7 @@ func (s *Scanner) checkContractExists(addr common.Address) bool {
 // 通过调用 token0 和 token1 的 balanceOf(poolAddress) 获取余额
 func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 	log.Printf("[updatePoolReserves] Starting to update reserves for pool: %s", poolAddr.Hex())
-	
+
 	// 查询池子的 token0 和 token1 地址
 	var token0Addr, token1Addr string
 	err := s.DB.QueryRow(`
@@ -425,11 +478,11 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 	}
 
 	// 更新数据库（即使只有一个成功也更新，另一个设为0或保持原值）
-	log.Printf("[updatePoolReserves] Result: reserve0=%v, reserve1=%v, err0=%v, err1=%v", 
+	log.Printf("[updatePoolReserves] Result: reserve0=%v, reserve1=%v, err0=%v, err1=%v",
 		reserve0, reserve1, err0, err1)
-	
+
 	if reserve0 != nil && reserve1 != nil {
-		log.Printf("[updatePoolReserves] Executing UPDATE: reserve0=%s, reserve1=%s, pool=%s", 
+		log.Printf("[updatePoolReserves] Executing UPDATE: reserve0=%s, reserve1=%s, pool=%s",
 			reserve0.String(), reserve1.String(), poolAddr.Hex())
 		result, err := s.DB.Exec(`
 			UPDATE pools SET reserve0 = $1, reserve1 = $2
@@ -447,7 +500,7 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 		}
 	} else if reserve0 != nil {
 		// 只有 reserve0 成功，只更新 reserve0
-		log.Printf("[updatePoolReserves] Executing UPDATE reserve0 only: reserve0=%s, pool=%s", 
+		log.Printf("[updatePoolReserves] Executing UPDATE reserve0 only: reserve0=%s, pool=%s",
 			reserve0.String(), poolAddr.Hex())
 		result, err := s.DB.Exec(`
 			UPDATE pools SET reserve0 = $1
@@ -465,7 +518,7 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 		}
 	} else if reserve1 != nil {
 		// 只有 reserve1 成功，只更新 reserve1
-		log.Printf("[updatePoolReserves] Executing UPDATE reserve1 only: reserve1=%s, pool=%s", 
+		log.Printf("[updatePoolReserves] Executing UPDATE reserve1 only: reserve1=%s, pool=%s",
 			reserve1.String(), poolAddr.Hex())
 		result, err := s.DB.Exec(`
 			UPDATE pools SET reserve1 = $1
@@ -499,13 +552,13 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 		if isNonStandardERC20 {
 			// 这是预期的：代币不是标准 ERC20，无法通过 balanceOf 获取余额
 			// 使用"笨办法"：从 Mint/Burn 事件中累加/累减 reserve
-			log.Printf("⚠️  Pool %s: Tokens are not standard ERC20 (token0=%s, token1=%s)", 
+			log.Printf("⚠️  Pool %s: Tokens are not standard ERC20 (token0=%s, token1=%s)",
 				poolAddr.Hex(), token0.Hex(), token1.Hex())
 			log.Printf("   Using fallback method: calculating reserves from Mint/Burn events...")
-			
+
 			// 从数据库中查询所有 Mint 和 Burn 事件，累加计算 reserve
 			fallbackReserve0, fallbackReserve1 := s.calculateReservesFromEvents(poolAddr)
-			
+
 			if fallbackReserve0 != nil && fallbackReserve1 != nil {
 				// 使用从事件中计算的值更新数据库
 				log.Printf("   ✅ Calculated reserves from events: reserve0=%s, reserve1=%s",
@@ -527,7 +580,7 @@ func (s *Scanner) updatePoolReserves(poolAddr common.Address) {
 			log.Printf("❌ Failed to get reserves for pool %s:", poolAddr.Hex())
 			log.Printf("   Token0 (%s): reserve0=%v, error=%v", token0.Hex(), reserve0, err0Str)
 			log.Printf("   Token1 (%s): reserve1=%v, error=%v", token1.Hex(), reserve1, err1Str)
-			
+
 			// 即使两个都失败，也尝试将数据库中的值设为 0（如果当前是 NULL）
 			_, err = s.DB.Exec(`
 				UPDATE pools 
@@ -553,12 +606,12 @@ func (s *Scanner) calculateReservesFromEvents(poolAddr common.Address) (*big.Int
 		FROM liquidity_events
 		WHERE pool_address = $1 AND type = 'MINT'
 	`, poolAddr.Hex()).Scan(&totalMint0, &totalMint1)
-	
+
 	if err != nil {
 		log.Printf("   Error querying Mint events for pool %s: %v", poolAddr.Hex(), err)
 		return nil, nil
 	}
-	
+
 	// 查询所有 Burn 事件，累加 amount0 和 amount1
 	var totalBurn0, totalBurn1 sql.NullString
 	err = s.DB.QueryRow(`
@@ -568,18 +621,18 @@ func (s *Scanner) calculateReservesFromEvents(poolAddr common.Address) (*big.Int
 		FROM liquidity_events
 		WHERE pool_address = $1 AND type = 'BURN'
 	`, poolAddr.Hex()).Scan(&totalBurn0, &totalBurn1)
-	
+
 	if err != nil {
 		log.Printf("   Error querying Burn events for pool %s: %v", poolAddr.Hex(), err)
 		return nil, nil
 	}
-	
+
 	// 计算最终的 reserve：Mint 的总和 - Burn 的总和
 	mint0 := big.NewInt(0)
 	mint1 := big.NewInt(0)
 	burn0 := big.NewInt(0)
 	burn1 := big.NewInt(0)
-	
+
 	if totalMint0.Valid && totalMint0.String != "" {
 		mint0, _ = new(big.Int).SetString(totalMint0.String, 10)
 	}
@@ -592,11 +645,11 @@ func (s *Scanner) calculateReservesFromEvents(poolAddr common.Address) (*big.Int
 	if totalBurn1.Valid && totalBurn1.String != "" {
 		burn1, _ = new(big.Int).SetString(totalBurn1.String, 10)
 	}
-	
+
 	// reserve = mint - burn
 	reserve0 := new(big.Int).Sub(mint0, burn0)
 	reserve1 := new(big.Int).Sub(mint1, burn1)
-	
+
 	// 确保不为负数
 	if reserve0.Sign() < 0 {
 		reserve0 = big.NewInt(0)
@@ -604,7 +657,7 @@ func (s *Scanner) calculateReservesFromEvents(poolAddr common.Address) (*big.Int
 	if reserve1.Sign() < 0 {
 		reserve1 = big.NewInt(0)
 	}
-	
+
 	return reserve0, reserve1
 }
 
@@ -693,7 +746,7 @@ func (s *Scanner) UpdateAllPoolStates() error {
 		} else {
 			log.Printf("Updating full state for pool %d: %s", count, addr)
 		}
-		
+
 		s.updatePoolStateFromChain(common.HexToAddress(addr))
 		successCount++
 
@@ -1034,18 +1087,20 @@ func (s *Scanner) createPoolFromChain(poolAddr common.Address) bool {
 	s.ensureToken(token1)
 
 	// 插入池记录
+	// createPoolFromChain 是兜底路径（通常无 PoolCreated 事件上下文），pool_index 先置 0。
+	// 主流程会由 PoolCreated 事件写入准确 index。
 	_, err = s.DB.Exec(`
-		INSERT INTO pools (address, token0, token1, fee, tick_lower, tick_upper, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO pools (address, pool_index, token0, token1, fee, tick_lower, tick_upper, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (address) DO NOTHING
-	`, poolAddr.Hex(), token0.Hex(), token1.Hex(), fee, tickLower, tickUpper, time.Now())
+	`, poolAddr.Hex(), 0, token0.Hex(), token1.Hex(), fee, tickLower, tickUpper, time.Now())
 
 	if err != nil {
 		log.Printf("Error creating pool from chain: %v", err)
 		return false
 	}
 
-	log.Printf("✅ Created pool from chain: %s (token0=%s, token1=%s, fee=%d)", 
+	log.Printf("✅ Created pool from chain: %s (token0=%s, token1=%s, fee=%d)",
 		poolAddr.Hex(), token0.Hex(), token1.Hex(), fee)
 
 	// 更新池的完整状态
