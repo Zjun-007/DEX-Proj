@@ -1939,22 +1939,22 @@ function uniswapV3SwapCallback(
 #### 计算流动性和资产金额
 
 白皮书中似乎提供了一种计算L、x和y的简单方法：
-$$
-L=x_{\text{virtual}}\cdot\sqrt{P}=\frac{y_{\text{virtual}}}{\sqrt{P}}
-$$
+
+`L = x_virtual · √P = y_virtual / √P`
+
 **Table 1: 词汇说明**
 
 
 
 | Symbol Name                  | Whitepaper | Uniswap code     | Notes                                        |
 | ---------------------------- | ---------- | ---------------- | -------------------------------------------- |
-| Pice                         | P          | sqrtRatioX96     | Code tracks $\sqrt P$ for efficiency reasons |
-| Lower bound of a price range | $p_a$      | sqrtRatioAX96    | Code tracks $\sqrt{p_a}$                     |
-| Upper bound of a price range | $p_b$      | sqrtRatioBX96    | Code tracks $\sqrt{p_b}$                     |
+| Pice                         | P          | sqrtRatioX96     | Code tracks √P for efficiency reasons        |
+| Lower bound of a price range | p_a        | sqrtRatioAX96    | Code tracks √p_a                             |
+| Upper bound of a price range | p_b        | sqrtRatioBX96    | Code tracks √p_b                             |
 | The first asset              | X          | token0           |                                              |
 | The second asset             | Y          | token1           |                                              |
-| Amount of the first asset    | $x$        | amount0          |                                              |
-| Amount of the second asset   | $y$        | amount1          |                                              |
+| Amount of the first asset    | x          | amount0          |                                              |
+| Amount of the second asset   | y          | amount1          |                                              |
 | Virtual liquidity            | L          | liquidity amount |                                              |
 
 然而，这里的x和y是虚拟代币数量，而不是真实数量！计算x和y的真实数量的数学公式在白皮书的最后给出，具体是在公式6.29和6.30中。这些数学公式的实现可以在文件LiquidityAmounts.sol中找到。
