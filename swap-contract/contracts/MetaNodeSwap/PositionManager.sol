@@ -12,7 +12,9 @@ import "./libraries/FixedPoint128.sol";
 import "./interfaces/IPositionManager.sol";
 import "./interfaces/IPool.sol";
 import "./interfaces/IPoolManager.sol";
+import "./interfaces/IWETH9.sol";
 import "./base/Multicall.sol";
+import "./libraries/TransferHelper.sol";
 
 /// @title PositionManager
 /// @notice 头寸管理合约：将「流动性头寸」铸成 ERC721 NFT，LP 通过 mint 注入流动性获得 NFT，通过 burn 撤出流动性、通过 collect 领取手续费与退出代币。
@@ -20,12 +22,22 @@ import "./base/Multicall.sol";
 contract PositionManager is IPositionManager, ERC721, Multicall {
     /// @notice PoolManager 地址，用于根据 (token0, token1, index) 解析池子并执行 mint/burn/collect。
     IPoolManager public poolManager;
+    /// @notice WETH9 合约地址，用于将 ETH 包装为 WETH 后参与加流动性。
+    address public immutable WETH9;
 
     /// @dev The ID of the next token that will be minted. Skips 0
     uint176 private _nextId = 1;
 
-    constructor(address _poolManger) ERC721("MetaNodeSwapPosition", "MNSP") {
+    constructor(
+        address _poolManger,
+        address _weth9
+    ) ERC721("MetaNodeSwapPosition", "MNSP") {
         poolManager = IPoolManager(_poolManger);
+        WETH9 = _weth9;
+    }
+
+    receive() external payable {
+        require(msg.sender == WETH9, "Not WETH9");
     }
 
     // 用一个 mapping 来存放所有 Position 的信息
@@ -87,7 +99,8 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             recipient: params.recipient,
             deadline: params.deadline
         });
-        return _mintPosition(mintParams, msg.sender);
+        (address payer, bool useNativeEth) = _resolveMintPayer(mintParams);
+        return _mintPosition(mintParams, payer, useNativeEth);
     }
 
     function addLiquidity(
@@ -113,7 +126,8 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             recipient: params.recipient,
             deadline: params.deadline
         });
-        return _mintPosition(mintParams, msg.sender);
+        (address payer, bool useNativeEth) = _resolveMintPayer(mintParams);
+        return _mintPosition(mintParams, payer, useNativeEth);
     }
 
     function createAndAddLiquidity(
@@ -153,7 +167,8 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             recipient: mintParams.recipient,
             deadline: mintParams.deadline
         });
-        return _mintPosition(mintCall, msg.sender);
+        (address payer, bool useNativeEth) = _resolveMintPayer(mintCall);
+        return _mintPosition(mintCall, payer, useNativeEth);
     }
 
     modifier isAuthorizedForToken(uint256 tokenId) {
@@ -303,17 +318,22 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         bytes calldata data
     ) external override {
         // 检查 callback 的合约地址是否是 Pool
-        (address token0, address token1, uint32 index, address payer) = abi
-            .decode(data, (address, address, uint32, address));
+        (
+            address token0,
+            address token1,
+            uint32 index,
+            address payer,
+            bool useNativeEth
+        ) = abi.decode(data, (address, address, uint32, address, bool));
         address _pool = poolManager.getPool(token0, token1, index);
         require(_pool == msg.sender, "Invalid callback caller");
 
         // 在这里给 Pool 打钱，需要用户先 approve 足够的金额，这里才会成功
         if (amount0 > 0) {
-            IERC20(token0).transferFrom(payer, msg.sender, amount0);
+            _payMintToken(token0, amount0, payer, useNativeEth);
         }
         if (amount1 > 0) {
-            IERC20(token1).transferFrom(payer, msg.sender, amount1);
+            _payMintToken(token1, amount1, payer, useNativeEth);
         }
     }
 
@@ -337,7 +357,8 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
 
     function _mintPosition(
         MintParams memory params,
-        address payer
+        address payer,
+        bool useNativeEth
     )
         private
         returns (
@@ -354,14 +375,10 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         );
         IPool pool = IPool(_pool);
 
-        uint160 sqrtPriceX96 = pool.sqrtPriceX96();
-        uint160 sqrtRatioAX96 = TickMath.getSqrtPriceAtTick(pool.tickLower());
-        uint160 sqrtRatioBX96 = TickMath.getSqrtPriceAtTick(pool.tickUpper());
-
         liquidity = LiquidityAmounts.getLiquidityForAmounts(
-            sqrtPriceX96,
-            sqrtRatioAX96,
-            sqrtRatioBX96,
+            pool.sqrtPriceX96(),
+            TickMath.getSqrtPriceAtTick(pool.tickLower()),
+            TickMath.getSqrtPriceAtTick(pool.tickUpper()),
             params.amount0Desired,
             params.amount1Desired
         );
@@ -370,7 +387,8 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             params.token0,
             params.token1,
             params.index,
-            payer
+            payer,
+            useNativeEth
         );
 
         (amount0, amount1) = pool.mint(address(this), liquidity, data);
@@ -400,5 +418,45 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             feeGrowthInside0LastX128: feeGrowthInside0LastX128,
             feeGrowthInside1LastX128: feeGrowthInside1LastX128
         });
+
+        if (useNativeEth && address(this).balance > 0) {
+            TransferHelper.safeTransferETH(payer, address(this).balance);
+        }
+    }
+
+    function _resolveMintPayer(
+        MintParams memory params
+    ) private view returns (address payer, bool useNativeEth) {
+        if (msg.value == 0) {
+            return (msg.sender, false);
+        }
+
+        require(
+            params.token0 == WETH9 || params.token1 == WETH9,
+            "WETH9 required"
+        );
+
+        // ETH 只作为 WETH 侧的最大支付额度，避免前端必须先 wrap 再 approve。
+        if (params.token0 == WETH9) {
+            require(msg.value <= params.amount0Desired, "ETH exceeds amount0");
+        } else {
+            require(msg.value <= params.amount1Desired, "ETH exceeds amount1");
+        }
+
+        return (msg.sender, true);
+    }
+
+    function _payMintToken(
+        address token,
+        uint256 amount,
+        address payer,
+        bool useNativeEth
+    ) private {
+        if (useNativeEth && token == WETH9 && address(this).balance >= amount) {
+            IWETH9(WETH9).deposit{value: amount}();
+            TransferHelper.safeTransfer(WETH9, msg.sender, amount);
+            return;
+        }
+        TransferHelper.safeTransferFrom(token, payer, msg.sender, amount);
     }
 }

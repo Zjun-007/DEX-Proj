@@ -108,7 +108,7 @@ func NewScanner(config config.Config, db *sql.DB) (*Scanner, error) {
 
 // Run 启动扫描器的主循环
 func (s *Scanner) Run() {
-	ticker := time.NewTicker(12 * time.Second)
+	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 
 	for {

@@ -130,20 +130,10 @@
     "contract": "MetaNodeManager",
     "method": "execute",
     "fnSig": "execute(((address,address,uint24,int24,int24,uint160),(address,address,uint32,uint256,uint256,address,uint256),bool,(address,address,uint32[],address,uint256,uint256,uint256,uint160)))",
-    "intrinsicGas": [
-     26840
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     2930246
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 2930246,
-    "calldataGasAverage": 0,
-    "min": 2930246,
-    "max": 2930246
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "MetaNodeManager_ac9650d8": {
     "key": "ac9650d8",
@@ -151,23 +141,10 @@
     "contract": "MetaNodeManager",
     "method": "multicall",
     "fnSig": "multicall(bytes[])",
-    "intrinsicGas": [
-     28232,
-     25528
-    ],
-    "callData": [
-     0,
-     0
-    ],
-    "gasData": [
-     2791292,
-     2906416
-    ],
-    "numberOfCalls": 2,
-    "executionGasAverage": 2848854,
-    "calldataGasAverage": 0,
-    "min": 2791292,
-    "max": 2906416
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "MetaNodeManager_dc4c90d3": {
     "key": "dc4c90d3",
@@ -219,20 +196,10 @@
     "contract": "MetaNodeManager",
     "method": "selfPermit",
     "fnSig": "selfPermit(address,uint256,uint256,uint8,bytes32,bytes32)",
-    "intrinsicGas": [
-     22972
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     78076
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 78076,
-    "calldataGasAverage": 0,
-    "min": 78076,
-    "max": 78076
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "MetaNodeManager_c2e3140a": {
     "key": "c2e3140a",
@@ -240,20 +207,10 @@
     "contract": "MetaNodeManager",
     "method": "selfPermitIfNecessary",
     "fnSig": "selfPermitIfNecessary(address,uint256,uint256,uint8,bytes32,bytes32)",
-    "intrinsicGas": [
-     22240
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     28489
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 28489,
-    "calldataGasAverage": 0,
-    "min": 28489,
-    "max": 28489
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "MetaNodeManager_19212d1a": {
     "key": "19212d1a",
@@ -503,10 +460,20 @@
     "contract": "PoolManager",
     "method": "createAndInitializePoolIfNecessary",
     "fnSig": "createAndInitializePoolIfNecessary((address,address,uint24,int24,int24,uint160))",
-    "intrinsicGas": [],
-    "callData": [],
-    "gasData": [],
-    "numberOfCalls": 0
+    "intrinsicGas": [
+     22528
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     2354888
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 2354888,
+    "calldataGasAverage": 0,
+    "min": 2354888,
+    "max": 2354888
    },
    "PoolManager_0c2d4e4e": {
     "key": "0c2d4e4e",
@@ -580,6 +547,17 @@
     "contract": "PoolManager",
     "method": "pools",
     "fnSig": "pools(address,address,uint256)",
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
+   },
+   "PositionManager_4aa4a4fc": {
+    "key": "4aa4a4fc",
+    "isCall": true,
+    "contract": "PositionManager",
+    "method": "WETH9",
+    "fnSig": "WETH9()",
     "intrinsicGas": [],
     "callData": [],
     "gasData": [],
@@ -712,10 +690,20 @@
     "contract": "PositionManager",
     "method": "mint",
     "fnSig": "mint((address,address,uint32,uint256,uint256,address,uint256))",
-    "intrinsicGas": [],
-    "callData": [],
-    "gasData": [],
-    "numberOfCalls": 0
+    "intrinsicGas": [
+     22884
+    ],
+    "callData": [
+     0
+    ],
+    "gasData": [
+     404053
+    ],
+    "numberOfCalls": 1,
+    "executionGasAverage": 404053,
+    "calldataGasAverage": 0,
+    "min": 404053,
+    "max": 404053
    },
    "PositionManager_9f382e9b": {
     "key": "9f382e9b",
@@ -1230,27 +1218,15 @@
     "method": "approve",
     "fnSig": "approve(address,uint256)",
     "intrinsicGas": [
-     21644,
-     21644,
-     21644,
-     21644,
      21644
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
      0
     ],
     "gasData": [
-     46383,
-     46383,
-     46383,
-     46383,
      46383
     ],
-    "numberOfCalls": 5,
+    "numberOfCalls": 1,
     "executionGasAverage": 46383,
     "calldataGasAverage": 0,
     "min": 46383,
@@ -1285,27 +1261,15 @@
     "method": "mint",
     "fnSig": "mint(address,uint256)",
     "intrinsicGas": [
-     21644,
-     21644,
-     21644,
-     21644,
      21644
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
      0
     ],
     "gasData": [
-     68409,
-     68409,
-     68409,
-     68409,
      68409
     ],
-    "numberOfCalls": 5,
+    "numberOfCalls": 1,
     "executionGasAverage": 68409,
     "calldataGasAverage": 0,
     "min": 68409,
@@ -1438,20 +1402,10 @@
     "contract": "TestTokenPermit",
     "method": "mint",
     "fnSig": "mint(address,uint256)",
-    "intrinsicGas": [
-     21644
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     68522
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 68522,
-    "calldataGasAverage": 0,
-    "min": 68522,
-    "max": 68522
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "TestTokenPermit_06fdde03": {
     "key": "06fdde03",
@@ -1547,20 +1501,10 @@
     "contract": "WETH9",
     "method": "approve",
     "fnSig": "approve(address,uint256)",
-    "intrinsicGas": [
-     21632
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     46371
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 46371,
-    "calldataGasAverage": 0,
-    "min": 46371,
-    "max": 46371
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "WETH9_70a08231": {
     "key": "70a08231",
@@ -1590,20 +1534,10 @@
     "contract": "WETH9",
     "method": "deposit",
     "fnSig": "deposit()",
-    "intrinsicGas": [
-     21064
-    ],
-    "callData": [
-     0
-    ],
-    "gasData": [
-     67732
-    ],
-    "numberOfCalls": 1,
-    "executionGasAverage": 67732,
-    "calldataGasAverage": 0,
-    "min": 67732,
-    "max": 67732
+    "intrinsicGas": [],
+    "callData": [],
+    "gasData": [],
+    "numberOfCalls": 0
    },
    "WETH9_06fdde03": {
     "key": "06fdde03",
@@ -2299,39 +2233,8 @@
    },
    {
     "name": "MetaNodeManager",
-    "gasData": [
-     1676107,
-     1676107,
-     1676107,
-     1676107,
-     1676107,
-     1676107,
-     1676119,
-     1676119,
-     1676119,
-     1676119,
-     1676119,
-     1676119
-    ],
-    "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "executionGasAverage": 1676113,
-    "calldataGasAverage": 0,
-    "min": 1676107,
-    "max": 1676119,
-    "percent": 5.6
+    "gasData": [],
+    "callData": []
    },
    {
     "name": "MNToken",
@@ -2373,27 +2276,9 @@
     "gasData": [
      4052124,
      4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
-     4052124,
      4052124
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0,
      0,
      0
@@ -2407,38 +2292,20 @@
    {
     "name": "PositionManager",
     "gasData": [
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066,
-     3303066
+     3569003,
+     3569003,
+     3569003
     ],
     "callData": [
      0,
      0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0
     ],
-    "executionGasAverage": 3303066,
+    "executionGasAverage": 3569003,
     "calldataGasAverage": 0,
-    "min": 3303066,
-    "max": 3303066,
-    "percent": 11
+    "min": 3569003,
+    "max": 3569003,
+    "percent": 11.9
    },
    {
     "name": "SafeCast",
@@ -2477,39 +2344,8 @@
    },
    {
     "name": "SwapRouter",
-    "gasData": [
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875,
-     1834875
-    ],
-    "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0
-    ],
-    "executionGasAverage": 1834875,
-    "calldataGasAverage": 0,
-    "min": 1834875,
-    "max": 1834875,
-    "percent": 6.1
+    "gasData": [],
+    "callData": []
    },
    {
     "name": "TestLP",
@@ -2526,33 +2362,9 @@
     "gasData": [
      545826,
      545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
-     545826,
      545826
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0,
      0,
      0
@@ -2565,21 +2377,8 @@
    },
    {
     "name": "TestTokenPermit",
-    "gasData": [
-     966137,
-     966137,
-     966137
-    ],
-    "callData": [
-     0,
-     0,
-     0
-    ],
-    "executionGasAverage": 966137,
-    "calldataGasAverage": 0,
-    "min": 966137,
-    "max": 966137,
-    "percent": 3.2
+    "gasData": [],
+    "callData": []
    },
    {
     "name": "TickMath",
@@ -2606,27 +2405,9 @@
     "gasData": [
      603626,
      603626,
-     603626,
-     603626,
-     603626,
-     603626,
-     603626,
-     603626,
-     603626,
-     603626,
-     603626,
      603626
     ],
     "callData": [
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
-     0,
      0,
      0,
      0

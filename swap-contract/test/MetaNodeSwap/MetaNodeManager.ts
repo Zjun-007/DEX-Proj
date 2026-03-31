@@ -15,6 +15,7 @@ describe("MetaNodeManager", function () {
     const poolManager = await viem.deployContract("PoolManager");
     const positionManager = await viem.deployContract("PositionManager", [
       poolManager.address,
+      weth9.address,
     ]);
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,
@@ -105,6 +106,7 @@ describe("MetaNodeManager", function () {
     const poolManager = await viem.deployContract("PoolManager");
     const positionManager = await viem.deployContract("PositionManager", [
       poolManager.address,
+      weth9.address,
     ]);
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,
@@ -203,6 +205,7 @@ describe("MetaNodeManager", function () {
     const poolManager = await viem.deployContract("PoolManager");
     const positionManager = await viem.deployContract("PositionManager", [
       poolManager.address,
+      weth9.address,
     ]);
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,
@@ -291,6 +294,7 @@ describe("MetaNodeManager", function () {
     const poolManager = await viem.deployContract("PoolManager");
     const positionManager = await viem.deployContract("PositionManager", [
       poolManager.address,
+      weth9.address,
     ]);
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,

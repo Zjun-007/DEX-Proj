@@ -9,6 +9,7 @@ async function main() {
   const poolManager = await hre.viem.deployContract("PoolManager");
   const positionManager = await hre.viem.deployContract("PositionManager", [
     poolManager.address,
+    weth9,
   ]);
   const swapRouter = await hre.viem.deployContract("SwapRouter", [
     poolManager.address,

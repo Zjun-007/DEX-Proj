@@ -137,6 +137,7 @@ describe("SwapRouter", function () {
       poolManager = await viem.deployContract("PoolManager");
       positionManager = await viem.deployContract("PositionManager", [
         poolManager.address,
+        weth9.address,
       ]);
       swapRouter = await viem.deployContract("SwapRouter", [
         poolManager.address,
@@ -245,7 +246,10 @@ describe("SwapRouter", function () {
     const token1 = token.address < weth9.address ? weth9 : token;
 
     const poolManager = await viem.deployContract("PoolManager");
-    await viem.deployContract("PositionManager", [poolManager.address]);
+    await viem.deployContract("PositionManager", [
+      poolManager.address,
+      weth9.address,
+    ]);
     const swapRouter = await viem.deployContract("SwapRouter", [
       poolManager.address,
       weth9.address,

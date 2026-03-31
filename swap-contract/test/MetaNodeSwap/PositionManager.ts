@@ -9,6 +9,7 @@ describe("PositionManager", function () {
     const poolManager = await hre.viem.deployContract("PoolManager");
     const tokenA = await hre.viem.deployContract("TestToken");
     const tokenB = await hre.viem.deployContract("TestToken");
+    const weth9 = await hre.viem.deployContract("WETH9");
     const token0 = tokenA.address < tokenB.address ? tokenA : tokenB;
     const token1 = tokenA.address < tokenB.address ? tokenB : tokenA;
     const tickLower = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(1, 1));
@@ -36,6 +37,7 @@ describe("PositionManager", function () {
 
     const manager = await hre.viem.deployContract("PositionManager", [
       poolManager.address,
+      weth9.address,
     ]);
     const publicClient = await hre.viem.getPublicClient();
     return {
@@ -176,5 +178,69 @@ describe("PositionManager", function () {
     expect(await token0.read.balanceOf([sender])).to.equal(
       100000000099999999999999999997n
     );
+  });
+
+  it("supports native ETH -> WETH when minting liquidity", async function () {
+    const usdt = await hre.viem.deployContract("TestToken");
+    const weth9 = await hre.viem.deployContract("WETH9");
+    const poolManager = await hre.viem.deployContract("PoolManager");
+    const manager = await hre.viem.deployContract("PositionManager", [
+      poolManager.address,
+      weth9.address,
+    ]);
+    const token0 = usdt.address < weth9.address ? usdt : weth9;
+    const token1 = usdt.address < weth9.address ? weth9 : usdt;
+
+    const tickLower = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(1, 1));
+    const tickUpper = TickMath.getTickAtSqrtRatio(encodeSqrtRatioX96(40000, 1));
+    await poolManager.write.createAndInitializePoolIfNecessary([
+      {
+        token0: token0.address,
+        token1: token1.address,
+        tickLower,
+        tickUpper,
+        fee: 3000,
+        sqrtPriceX96: BigInt(encodeSqrtRatioX96(3000, 1).toString()),
+      },
+    ]);
+
+    const [owner] = await hre.viem.getWalletClients();
+    const [sender] = await owner.getAddresses();
+    const ethAmount = 1n * 10n ** 18n;
+    const usdtAmount = 3000n * 10n ** 18n;
+    const amount0Desired =
+      token0.address.toLowerCase() === weth9.address.toLowerCase()
+        ? ethAmount
+        : usdtAmount;
+    const amount1Desired =
+      token1.address.toLowerCase() === weth9.address.toLowerCase()
+        ? ethAmount
+        : usdtAmount;
+
+    await usdt.write.mint([sender, usdtAmount]);
+    await usdt.write.approve([manager.address, usdtAmount]);
+
+    await manager.write.mint(
+      [
+        {
+          token0: token0.address,
+          token1: token1.address,
+          index: 0,
+          recipient: sender,
+          amount0Desired,
+          amount1Desired,
+          deadline: BigInt(Math.floor(Date.now() / 1000) + 1000),
+        },
+      ],
+      { value: ethAmount }
+    );
+
+    const poolAddress = await poolManager.read.getPool([
+      token0.address,
+      token1.address,
+      0,
+    ]);
+    expect((await weth9.read.balanceOf([poolAddress])) > 0n).to.equal(true);
+    expect(await manager.read.balanceOf([sender])).to.equal(1n);
   });
 });

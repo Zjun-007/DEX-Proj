@@ -7,7 +7,7 @@ import { POOL_MANAGER_ABI } from '@/lib/contracts'
 // 创建公共客户端连接
 const client = createPublicClient({
   chain: sepolia,
-  transport: http(process.env.SEPOLIA_RPC_URL || 'https://eth-sepolia.g.alchemy.com/v2/EykKv3BK7V4UWchOj2M9l'),
+  transport: http(process.env.SEPOLIA_RPC_URL || 'https://sepolia.infura.io/v3/3fb192ba9f724e6497fff0a0abd04f98'),
 })
 
 export async function POST(request: Request) {

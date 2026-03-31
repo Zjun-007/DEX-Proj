@@ -17,7 +17,7 @@ const MetaNodeSwapModule = buildModule("MetaNodeSwap", (m) => {
   );
   const poolManager = m.contract("PoolManager");
   const swapRouter = m.contract("SwapRouter", [poolManager, weth9]);
-  const positionManager = m.contract("PositionManager", [poolManager]);
+  const positionManager = m.contract("PositionManager", [poolManager, weth9]);
   const metaNodeManager = m.contract("MetaNodeManager", [
     poolManager,
     positionManager,
