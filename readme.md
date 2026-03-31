@@ -70,13 +70,13 @@
 
 Uniswap 是以太坊上最大的去中心化交易所（DEX），我们在上一讲中提到了，Uniswap 这样的去中心化交易所采用的不是订单薄交易的方式，而是由 LP 提供流动性来交易，这个流动性池子中的代币如何定价则成为了去中心化交易所的关键。Uniswap 在其流动性池上构建了一种特定的自动做市商（AMM）机制。称为恒定乘积做市商（Constant Product Market Makers，CPMM）。顾名思义，其核心是一个非常简单的乘积公式：
 $$
-x \cdot y = k
+x∗y=k
 $$
 流动性池是一个持有两种不同 token 的合约， x 和 y 分别代表 token0 的数目和 token1 的数目， k 是它们的乘积，当 swap 发生时，token0 和 token1 的数量都会发生变化，但二者乘积保持不变，仍然为 k 。
 
 另外，我们一般说的 token0 的价格是指在流动性池中相对于 token1 的价格，价格与数量互为倒数，因此公式为：
 $$
-P = \frac{y}{x}
+P=y/x
 $$
 就比如说我作为 LP 在池子中放了 1 个 ETH(token0) 和 3000 个 USDT(token1)，那么 k 就是 1*3000=3000，ETH 价格就是 3000/1 = 3000U。那你作为交易方就可以把大概 30 USDT 放进去，拿出来 0.01 个 ETH。然后池子里面就变成了 3030 个 USDT 和 0.99 个 ETH，价格变 3030/0.99≈3030U。ETH 涨价了，这样是不是就解决了定价的问题，有人要换 ETH，ETH 变得稀缺，所以涨价了，下次要换 ETH 就需要更多的 USDT，只要保证池子中的 ETH * USDT 等于一个常量，这样自然就会此消彼长，当 ETH 变少时，你要通过 USDT 换取 ETH 时候就需要消耗更多 USDT，反之亦然。
 
@@ -227,11 +227,11 @@ tick 是 V3 中价格的表示，如下图所示：
 
 在 V3，整个价格区间由离散的、均匀分布的 ticks 进行标定。因为在 Uniswap V3 中 LP 添加流动性时都会提供一个价格的范围（为了 LP 可以更好的管理头寸），要让不同价格范围的流动性可以更好的管理和利用，需要 ticks 来将价格划分为一个一个的区间，每个 tick 有一个 index 和对应的价格：
 $$
-P(i)=1.0001^{i}
+P(i)=1.0001i
 $$
 P(i) 即为 tick 在 i 位置的价格. 后一个价格点的价格是前一个价格点价格基础上浮动万分之一。我们可以得到关于 i 的公式：
 $$
-i=\log_{1.0001}\!\big(P(i)\big)
+i=log1.0001⁡(P(i))
 $$
 V3 规定只有被 tickSpacing 整除的 tick 才允许被初始化，tickSpacing 越大，每个 tick 流动性越多，tick 之间滑点越大，但会节省跨 tick 操作的 gas。
 
@@ -444,11 +444,11 @@ liquidity ，即流动性，跟 tick 一样，也是 V3 中的重要概念。
 
 在 V2 中，如果我们设定乘积 k=L2， L 就是我们常说的流动性，得出如下公式：
 $$
-L = x \cdot y
+L=x∗y
 $$
 V2 流动性池的流动性是分布在 0 到正无穷，如下图所示：
 
-![liquidity](img/liquidity.webp)
+[![liquidity](img/liquidity.webp)
 
 在 v3 中，每个头寸提供了一个价格区间，假设 token0 的价格在价格上界 a 和价格下界 b 之间波动，为了实现集中流动性，那么曲线必须在 x/y 轴进行平移，使得 a/b 点和 x/y 轴重合，如下图：
 
@@ -456,27 +456,27 @@ V2 流动性池的流动性是分布在 0 到正无穷，如下图所示：
 
 我们忽略推导过程，直接给出数学公式：
 $$
-\left(x+\frac{L}{P_b}\right)\left(y+L \cdot P_a\right)=L^2
+(x+L/Pb)∗(y+L∗Pa)=L^2
 $$
 我们将图中的曲线分为两部分：起始点左边和起始点右边。在`swap`过程中，当前价格会朝着某个方向移动：升高或降低。对于价格的移动，仅有一种 token 会起作用：当前价格升高时，`swap`仅需要 token0；当前价格降低时，`swap`仅需要 token1。
 
 当流动性提供者提供了 Δx 个 token0 时，意味着向起始点左边添加了如下流动性：
 $$
-L=\frac{\Delta x \cdot P_b \cdot P_c}{P_b-P_c}
+L=ΔxPb∗Pc/(Pb−Pc)
 $$
 当流动性提供者提供了 Δy 个 token1 时，意味着向起始点右边添加了如下流动性：
 $$
-L=\frac{\Delta y}{P_c-P_a}
+L=Δy/(Pc−Pa)
 $$
 如果当前价格超过价格区间属于只能添加单边流动性的情况。
 
 当前价格小于下界 b 时，只有 Δy 个 token1 起作用，意味着向 b 点右边添加了如下流动性：
 $$
-L=\frac{\Delta y}{P_b-P_a}
+L=Δy/(Pb−Pa)
 $$
 当前价格大于上界 a 时，只有 Δx 个 token0 起作用，意味着向 a 点左边添加了如下流动性：
 $$
-L=\frac{\Delta x \cdot P_b \cdot P_a}{P_b-P_a}
+L=ΔxPb∗Pa/(Pb−Pa)
 $$
 回到代码，计算 liquidity 的步骤如下：
 
@@ -1518,11 +1518,11 @@ function exactOutputInternal(
 
 在一个 tick 内的流动性是常数， swap 公式如下：
 $$
-P_{\text{target}}-P_{\text{current}}=\frac{\Delta y}{L}
+Ptarget−Pcurrent=Δy/L
 $$
 
 $$
-\frac{1}{P_{\text{target}}}-\frac{1}{P_{\text{current}}}=\frac{\Delta x}{L}
+1/Ptarget−1/Pcurrent=Δx/L
 $$
 
 Pcurrent是 swap 前的价格， Ptarget是 swap 后的价格，$L$ 是 tick 内的流动性。
@@ -1939,75 +1939,90 @@ function uniswapV3SwapCallback(
 #### 计算流动性和资产金额
 
 白皮书中似乎提供了一种计算L、x和y的简单方法：
-
-`L = x_virtual · √P = y_virtual / √P`
-
+$$
+L=x_{virtual}\cdot\sqrt P= \frac {y_{virtual}}{\sqrt P}
+$$
 **Table 1: 词汇说明**
 
 
 
 | Symbol Name                  | Whitepaper | Uniswap code     | Notes                                        |
 | ---------------------------- | ---------- | ---------------- | -------------------------------------------- |
-| Pice                         | P          | sqrtRatioX96     | Code tracks √P for efficiency reasons        |
-| Lower bound of a price range | p_a        | sqrtRatioAX96    | Code tracks √p_a                             |
-| Upper bound of a price range | p_b        | sqrtRatioBX96    | Code tracks √p_b                             |
+| Pice                         | P          | sqrtRatioX96     | Code tracks $\sqrt P$ for efficiency reasons |
+| Lower bound of a price range | $p_a$      | sqrtRatioAX96    | Code tracks $\sqrt{p_a}$                     |
+| Upper bound of a price range | $p_b$      | sqrtRatioBX96    | Code tracks $\sqrt{p_b}$                     |
 | The first asset              | X          | token0           |                                              |
 | The second asset             | Y          | token1           |                                              |
-| Amount of the first asset    | x          | amount0          |                                              |
-| Amount of the second asset   | y          | amount1          |                                              |
+| Amount of the first asset    | $x$        | amount0          |                                              |
+| Amount of the second asset   | $y$        | amount1          |                                              |
 | Virtual liquidity            | L          | liquidity amount |                                              |
 
 然而，这里的x和y是虚拟代币数量，而不是真实数量！计算x和y的真实数量的数学公式在白皮书的最后给出，具体是在公式6.29和6.30中。这些数学公式的实现可以在文件LiquidityAmounts.sol中找到。
 
-这些方程可以从白皮书中的关键方程 2.2 中推导出：
-
-`(x_real + L/√P_b) (y_real + L√p_a) = L²`
+这些方程可以从白皮书中的关键方程2.2中推导出：
+$$
+(x_{real}+ \frac L{\sqrt{P_b}})(y_{real} + L\sqrt{p_a})=L^2
+$$
 尝试直接解方程2.2以得到L会得到一个非常混乱的结果。相反，我们可以注意到，在价格范围之外，流动性完全由单个资产提供，要么是X，要么是Y，具体取决于当前价格在价格范围的哪一侧。我们有三个选择：
 
-#### 情况一：P ≤ p<sub>a</sub>
+1. 假设P≤pa，则头寸完全在X中，因此y=0：
 
-头寸完全在 X 中，因此 y = 0：
+$$
+(x + \frac L{\sqrt{p_b}})L\sqrt{p_a}=L^2  \tag1
+$$
 
-`(x + L/√p_b) L√p_a = L²`
+$$
+x\sqrt{p_a}+L\frac {\sqrt{p_a}}{\sqrt{p_b}}=L \tag2
+$$
 
-`x√p_a + L(√p_a/√p_b) = L`
+$$
+x = \frac L{\sqrt{p_a}}-\frac L{\sqrt{p_b}} \tag3
+$$
 
-`x = L/√p_a - L/√p_b`
-
-`x = L(√p_b - √p_a)/(√p_a · √p_b)`
-
-该头寸的流动性为：
-`L = x(√p_a · √p_b)/(√p_b - √p_a)`
-
-#### 情况二：P ≥ p<sub>b</sub>
-
-头寸完全在 Y 中，因此 x = 0：
-
-`(L/√p_b)(y + L√p_a) = L²`
-
-`y/√p_b + L(√p_a/√p_b) = L`
-
-`y = L(√p_b - √p_a)`
+$$
+x = L\frac{\sqrt{p_b}-\sqrt{p_a}}{\sqrt{p_a}\cdot\sqrt{p_b}} \tag4
+$$
 
 该头寸的流动性为：
-`L = y/(√p_b - √p_a)`
+$$
+L= x \frac{\sqrt{p_a}\cdot \sqrt{p_b}}{\sqrt{p_b}-\sqrt{p_a}} \tag5
+$$
 
-#### 情况三：p<sub>a</sub> < P < p<sub>b</sub>
+1. 假设P≥pb，则头寸完全在Y中，因此x=0：
 
-我认为应该这样考虑，即在最佳头寸，两种资产将平等地为流动性做出贡献。也就是说，在价格范围 (P, p_b) 的一侧，资产 x 提供的流动性 L_x 必须等于在价格范围 (p_a, P) 的另一侧资产 y 提供的流动性 L_y。根据上面的公式，我们知道如何计算单资产范围的流动性。当 P 位于范围 (p_a, p_b) 内时，我们可以将 (P, p_b) 视为 X 提供流动性的子范围，将 (p_a, P) 视为 Y 提供流动性的子范围。将这些代入并要求 L_x(P, p_b) = L_y(p_a, P)，我们得到：
+$$
+\frac L{\sqrt{p_b}}(y+L\sqrt{p_a})=L^2 \tag6
+$$
 
-`x(√P · √p_b)/(√p_b - √P) = y/(√P - √p_a)`
+$$
+\frac y{\sqrt{p_b}} + L\frac{\sqrt{p_a}}{\sqrt{p_b}}=L \tag7
+$$
 
-这个方程很重要，因为它可以解出五个变量中的任意一个，包括 x、y、P、p_a、p_b，而不需要涉及到流动性。然而，对于 x 和 y，这是不必要的；对上面公式做简单修改就足够了：
+$$
+y=L(\sqrt{p_b}-\sqrt{p_a}) \tag8
+$$
 
-`x = L(√p_b - √P)/(√P · √p_b)`
+该头寸的流动性为：
+$$
+L = \frac y{\sqrt{p_b}-\sqrt{p_a}} \tag9
+$$
+3.当前价格在范围内：pa < P < pb。我认为应该这样考虑，即在最佳头寸，两种资产将平等地为流动性做出贡献。也就是说，在价格范围（P，pb）的一侧，资产x提供的流动性Lx必须等于在价格范围（pa，P）的另一侧资产y提供的流动性Ly。根据方程5和9，我们知道如何计算单资产范围的流动性。当P位于范围（pa，pb）内时，我们可以将（P，pb）视为X提供流动性的子范围，将（pa，P）视为Y提供流动性的子范围。将这些代入方程5和9，并要求Lx(P, pb) = Ly(pa, P)，我们得到：
+$$
+x\frac{\sqrt P\cdot\sqrt{p_b}}{\sqrt{p_b}-\sqrt{P}} = \frac {y}{\sqrt{P} - \sqrt{p_a}} \tag{10}
+$$
+方程（第10式）很重要，因为它可以解出五个变量中的任意一个，包括x、y、P、pa、pb，而不需要涉及到流动性。然而，对于x和y，这是不必要的；等式4和8的简单修改就足够了：
+$$
+x = L\frac{\sqrt{p_b}-\sqrt{P}}{\sqrt{P}\cdot\sqrt{p_b}} \tag{11}
+$$
 
-`y = L(√P - √p_a)`
+$$
+y=L(\sqrt{P}-\sqrt{p_a}) \tag{12}
+$$
 
 综上所述：
 
-- 如果 P ≤ p_a，则 y = 0，x 可通过上面的公式计算。
-- 如果 P ≥ p_b，则 x = 0，y 可通过上面的公式计算。
-- 否则，p_a < P < p_b，x 和 y 可分别通过上面的公式计算。
+- 如果P≤pa，y=0，x可通过等式4计算。
+- 如果P≥pb，则x=0，y可通过公式8计算。
+- 否则，pa<P<pb，x和y可分别通过等式11和12计算。
 
 从概念上讲，这一结果只是以略微不同的形式重述了白皮书中的等式6.29和6.30。然而，白皮书中∆的使用可能会让新用户感到困惑——确切地说，Δ是什么？如果是全新的头寸怎么办？出于这个原因，上面的方程4-12避免提及delta，目的是为了简单。当然，从更深入的角度来看，白皮书方程6.29和6.30仍然可以应用于新头寸：在这种情况下，我们只需要取∆L=L。
