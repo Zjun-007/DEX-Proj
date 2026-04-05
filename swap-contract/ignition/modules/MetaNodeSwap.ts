@@ -13,7 +13,7 @@ import { buildModule } from "@nomicfoundation/hardhat-ignition/modules";
 const MetaNodeSwapModule = buildModule("MetaNodeSwap", (m) => {
   const weth9 = m.getParameter(
     "weth9",
-    "0xFFf9976782d46CC05630D1f6EbAB18b2324d6B14"
+    "0xfFf9976782d46CC05630D1f6eBAb18b2324d6B14"
   );
   const poolManager = m.contract("PoolManager");
   const swapRouter = m.contract("SwapRouter", [poolManager, weth9]);
