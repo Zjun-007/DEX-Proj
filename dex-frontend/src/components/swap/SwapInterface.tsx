@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { ArrowUpDown, Settings, ChevronDown, CheckCircle, Clock } from 'lucide-react'
 import { useAccount, useBalance } from 'wagmi'
 import { parseUnits } from 'viem'
@@ -357,19 +357,30 @@ export default function SwapInterface() {
     }
   }, [fromAmount, fromToken.address, toToken.address, fromToken.decimals, toToken.decimals, getQuote, slippage, selectedIndexPath])
 
-  // 当输入参数变化时获取报价 - 修复无限循环
+  const updateQuoteRef = useRef(updateQuote)
+  updateQuoteRef.current = updateQuote
+
+  // 防抖拉报价：不要把 updateQuote 放进依赖（其引用常在每次渲染变化），否则会与空输入分支里的 setState 形成死循环。
   useEffect(() => {
     if (!fromAmount || parseFloat(fromAmount) === 0) {
-      setToAmount('')
-      setQuoteError(null)
+      setToAmount((prev) => (prev === '' ? prev : ''))
+      setQuoteError((prev) => (prev === null ? prev : null))
       return
     }
-    
+
     const timer = setTimeout(() => {
-      updateQuote()
-    }, 500) // 防抖 500ms
+      void updateQuoteRef.current()
+    }, 500)
     return () => clearTimeout(timer)
-  }, [fromAmount, fromToken.address, toToken.address, slippage, updateQuote]) // 直接使用基础依赖项
+  }, [
+    fromAmount,
+    fromToken.address,
+    toToken.address,
+    fromToken.decimals,
+    toToken.decimals,
+    slippage,
+    primaryPoolIndex,
+  ])
   // 1 ETH <==> 2000USDT slippage = 1%
   // 1 ETH 至少兑换出来 2000 * (1 - 0.01) = 1980USDT
 
