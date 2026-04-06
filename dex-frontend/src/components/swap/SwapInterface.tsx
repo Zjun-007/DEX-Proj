@@ -57,7 +57,6 @@ export default function SwapInterface() {
   const [toAmount, setToAmount] = useState('')
   const [slippage, setSlippage] = useState(0.5)
   const [showSettings, setShowSettings] = useState(false)
-  const [needsApproval, setNeedsApproval] = useState(false)
   const [isQuoting, setIsQuoting] = useState(false)
   const [isSimulated, setIsSimulated] = useState(false)
   const [quoteError, setQuoteError] = useState<string | null>(null)
@@ -297,40 +296,26 @@ export default function SwapInterface() {
     isEthLikeAddress(fromToken.address) ? '' : fromToken.address
   )
 
-  // 检查是否需要授权
-  useEffect(() => {
-    if (isEthLikeAddress(fromToken.address)) {
-      setNeedsApproval(false)
-      return
+  // 派生状态：避免 useEffect + setState；allowance 等依赖在 wagmi 下可能每帧变引用，会触发「Maximum update depth」。
+  const needsApproval = useMemo(() => {
+    if (isEthLikeAddress(fromToken.address)) return false
+    if (fromToken.supportsPermit) return false
+    if (!fromAmount || parseFloat(fromAmount) <= 0) return false
+    if (allowance == null) return true
+    try {
+      const amountWei = parseUnits(fromAmount, fromToken.decimals)
+      return allowance < amountWei
+    } catch {
+      return true
     }
-
-    if (fromToken.supportsPermit) {
-      setNeedsApproval(false)
-      return
-    }
-
-    if (!fromAmount || parseFloat(fromAmount) <= 0) {
-      setNeedsApproval(false)
-      return
-    }
-
-    // 非 permit 代币在 allowance 未就绪时，保守地要求先授权，避免直接发起失败交易。
-    if (allowance == null) {
-      setNeedsApproval(true)
-      return
-    }
-
-    if (fromAmount) {
-      try {
-        const amountWei = parseUnits(fromAmount, fromToken.decimals)
-        setNeedsApproval(allowance < amountWei)
-      } catch {
-        setNeedsApproval(true)
-      }
-    } else {
-      setNeedsApproval(false)
-    }
-  }, [allowance, fromAmount, fromToken.address, fromToken.decimals, fromToken.supportsPermit, isEthLikeAddress])
+  }, [
+    allowance,
+    fromAmount,
+    fromToken.address,
+    fromToken.decimals,
+    fromToken.supportsPermit,
+    isEthLikeAddress,
+  ])
 
   // 自动获取价格预估
   const updateQuote = useCallback(async () => {
