@@ -458,43 +458,43 @@ export default function SwapInterface() {
     }
   }, [isConfirmed, refetchAllowance])
 
-  // 当 pool 关系或代币列表变化时，自动修正不合法的交易对组合。
+  // 当 pool 关系或代币列表变化时，统一修正交易对，避免 from/to 两个 effect 互相触发导致来回切换。
   useEffect(() => {
-    if (fromToken.address.toLowerCase() === toToken.address.toLowerCase()) {
-      const firstValidTo = toTokenOptions.find(
-        (token) => token.address.toLowerCase() !== fromToken.address.toLowerCase()
+    const fromAddr = fromToken.address.toLowerCase()
+    const toAddr = toToken.address.toLowerCase()
+
+    const isCurrentToValid = toTokenOptions.some(
+      (token) => token.address.toLowerCase() === toAddr
+    )
+    const canUseDifferentTo = toTokenOptions.some(
+      (token) => token.address.toLowerCase() !== fromAddr
+    )
+
+    // 优先只修正 toToken，保证 fromToken 稳定，避免双向 effect 打架。
+    if (fromAddr === toAddr || !isCurrentToValid) {
+      const nextTo = toTokenOptions.find(
+        (token) => token.address.toLowerCase() !== fromAddr
       )
-      if (
-        firstValidTo &&
-        firstValidTo.address.toLowerCase() !== toToken.address.toLowerCase()
-      ) {
-        setToToken(firstValidTo)
+      if (nextTo && nextTo.address.toLowerCase() !== toAddr) {
+        setToToken(nextTo)
       }
       return
     }
 
-    const isCurrentToValid = toTokenOptions.some(
-      (token) => token.address.toLowerCase() === toToken.address.toLowerCase()
-    )
-    if (!isCurrentToValid) {
-      const nextTo = toTokenOptions[0]
-      if (nextTo && nextTo.address.toLowerCase() !== toToken.address.toLowerCase()) {
-        setToToken(nextTo)
-      }
-    }
-  }, [fromToken.address, toToken.address, toTokenOptions])
-
-  useEffect(() => {
+    // 如果 from 在当前 to 的可选列表里无效，仅在确实有其它合法 to 可选时再修正 from。
+    if (!canUseDifferentTo) return
     const isCurrentFromValid = fromTokenOptions.some(
-      (token) => token.address.toLowerCase() === fromToken.address.toLowerCase()
+      (token) => token.address.toLowerCase() === fromAddr
     )
     if (!isCurrentFromValid) {
-      const nextFrom = fromTokenOptions[0]
-      if (nextFrom && nextFrom.address.toLowerCase() !== fromToken.address.toLowerCase()) {
+      const nextFrom = fromTokenOptions.find(
+        (token) => token.address.toLowerCase() !== toAddr
+      )
+      if (nextFrom && nextFrom.address.toLowerCase() !== fromAddr) {
         setFromToken(nextFrom)
       }
     }
-  }, [fromToken.address, fromTokenOptions])
+  }, [fromToken.address, toToken.address, toTokenOptions, fromTokenOptions])
 
   const TokenSelector = ({ 
     selectedToken, 
