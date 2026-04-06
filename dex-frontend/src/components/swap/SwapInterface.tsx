@@ -33,6 +33,8 @@ const WRAPPED_ETH_ALIASES = new Set<string>([
   LEGACY_WETH_ADDRESS_LOWER,
 ])
 
+const EMPTY_INDEX_PATH: number[] = []
+
 const FALLBACK_TOKEN_LIST: Token[] = [
   ETH_TOKEN,
   ...Object.values(TOKENS)
@@ -171,15 +173,21 @@ export default function SwapInterface() {
     })
   }, [pools, fromToken.address, toToken.address, toComparableAddress])
 
-  const selectedIndexPath = useMemo<number[]>(() => {
-    if (activePairPools.length === 0) return []
+  // 流动性最高的池 index；先收敛为标量再生成 path，避免 activePairPools 仅引用变化时 new [] 触发下游无限更新。
+  const primaryPoolIndex = useMemo(() => {
+    if (activePairPools.length === 0) return -1
     const sorted = [...activePairPools].sort((a, b) => {
       const liqA = Number(a.liquidity || '0')
       const liqB = Number(b.liquidity || '0')
       return liqB - liqA
     })
-    return [sorted[0].index]
+    return Number(sorted[0].index)
   }, [activePairPools])
+
+  const selectedIndexPath = useMemo<number[]>(() => {
+    if (primaryPoolIndex < 0) return EMPTY_INDEX_PATH
+    return [primaryPoolIndex]
+  }, [primaryPoolIndex])
 
   // 优先使用 Supabase tokens 表；失败时回退到前端内置列表。
   useEffect(() => {
@@ -450,7 +458,10 @@ export default function SwapInterface() {
       const firstValidTo = toTokenOptions.find(
         (token) => token.address.toLowerCase() !== fromToken.address.toLowerCase()
       )
-      if (firstValidTo) {
+      if (
+        firstValidTo &&
+        firstValidTo.address.toLowerCase() !== toToken.address.toLowerCase()
+      ) {
         setToToken(firstValidTo)
       }
       return
@@ -461,7 +472,9 @@ export default function SwapInterface() {
     )
     if (!isCurrentToValid) {
       const nextTo = toTokenOptions[0]
-      if (nextTo) setToToken(nextTo)
+      if (nextTo && nextTo.address.toLowerCase() !== toToken.address.toLowerCase()) {
+        setToToken(nextTo)
+      }
     }
   }, [fromToken.address, toToken.address, toTokenOptions])
 
@@ -471,7 +484,9 @@ export default function SwapInterface() {
     )
     if (!isCurrentFromValid) {
       const nextFrom = fromTokenOptions[0]
-      if (nextFrom) setFromToken(nextFrom)
+      if (nextFrom && nextFrom.address.toLowerCase() !== fromToken.address.toLowerCase()) {
+        setFromToken(nextFrom)
+      }
     }
   }, [fromToken.address, fromTokenOptions])
 
