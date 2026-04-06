@@ -360,20 +360,26 @@ export default function SwapInterface() {
   const updateQuoteRef = useRef(updateQuote)
   updateQuoteRef.current = updateQuote
 
-  // 防抖拉报价：不要把 updateQuote 放进依赖（其引用常在每次渲染变化），否则会与空输入分支里的 setState 形成死循环。
+  /** 有有效卖出数量时才拉报价/展示误差与「到」侧数字；避免空输入时 effect 随池子 index 等依赖反复 setState。 */
+  const shouldShowQuote = useMemo(() => {
+    if (!fromAmount) return false
+    const n = parseFloat(fromAmount)
+    return Number.isFinite(n) && n > 0
+  }, [fromAmount])
+
+  const displayToAmount = shouldShowQuote ? toAmount : ''
+  const displayQuoteError = shouldShowQuote ? quoteError : null
+
+  // 防抖拉报价：空输入分支不要 setState（否则依赖变动仍会无限更新）；清空时在 handleFromAmountChange 里同步即可。
   useEffect(() => {
-    if (!fromAmount || parseFloat(fromAmount) === 0) {
-      setToAmount((prev) => (prev === '' ? prev : ''))
-      setQuoteError((prev) => (prev === null ? prev : null))
-      return
-    }
+    if (!shouldShowQuote) return
 
     const timer = setTimeout(() => {
       void updateQuoteRef.current()
     }, 500)
     return () => clearTimeout(timer)
   }, [
-    fromAmount,
+    shouldShowQuote,
     fromToken.address,
     toToken.address,
     fromToken.decimals,
@@ -387,6 +393,10 @@ export default function SwapInterface() {
   const handleFromAmountChange = (value: string) => {
     const parsed = parseInputAmount(value)
     setFromAmount(parsed)
+    if (!parsed || !Number.isFinite(parseFloat(parsed)) || parseFloat(parsed) <= 0) {
+      setToAmount('')
+      setQuoteError(null)
+    }
   }
 
   const handleSwapTokens = () => {
@@ -686,17 +696,17 @@ export default function SwapInterface() {
           </div>
           <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
             <div className="text-2xl font-medium text-foreground flex-1">
-              {isQuoting ? (
+              {shouldShowQuote && isQuoting ? (
                 <div className="flex items-center">
                   <Clock className="w-4 h-4 animate-spin mr-2 text-muted-foreground" />
                   <span className="text-muted-foreground">获取报价中...</span>
                 </div>
-              ) : quoteError ? (
+              ) : displayQuoteError ? (
                 <div className="text-sm text-red-600 dark:text-red-400">
-                  {quoteError}
+                  {displayQuoteError}
                 </div>
               ) : (
-                toAmount || '0'
+                displayToAmount || '0'
               )}
             </div>
             <TokenSelector
@@ -706,9 +716,9 @@ export default function SwapInterface() {
               options={toTokenOptions}
             />
           </div>
-          {quoteError && (
+          {displayQuoteError && (
             <div className="mt-2 text-xs text-red-600 dark:text-red-400">
-              ⚠️ {quoteError}
+              ⚠️ {displayQuoteError}
             </div>
           )}
           {/* {isSimulated && (
@@ -750,9 +760,12 @@ export default function SwapInterface() {
           )}
 
           {/* Price Info */}
-          {fromAmount && toAmount && parseFloat(fromAmount) > 0 && parseFloat(toAmount) > 0 && (
+          {shouldShowQuote &&
+            displayToAmount &&
+            parseFloat(displayToAmount) > 0 && (
             <div className="text-xs text-muted-foreground text-center">
-              1 {fromToken.symbol} ≈ {(parseFloat(toAmount) / parseFloat(fromAmount)).toFixed(6)} {toToken.symbol}
+              1 {fromToken.symbol} ≈{' '}
+              {(parseFloat(displayToAmount) / parseFloat(fromAmount)).toFixed(6)} {toToken.symbol}
             </div>
           )}
         </div>
