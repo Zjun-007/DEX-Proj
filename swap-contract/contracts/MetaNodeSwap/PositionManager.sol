@@ -192,24 +192,30 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         return _burnPosition(positionId);
     }
 
+    /// @dev 撤出指定 NFT 头寸的全部流动性并结算手续费。
+    ///      执行流程：
+    ///      1. 调用 Pool.burn 减少 Pool 层面的聚合流动性 → 返回退还的本金 (amount0, amount1)
+    ///         Pool.burn 内部调用 _modifyPosition，会先结算聚合层手续费并更新 Pool 的 feeGrowthLast
+    ///      2. 从 Pool 读取更新后的 feeGrowthLast（= 当前 feeGrowthGlobal）
+    ///      3. 计算该 NFT 的个体手续费 = (feeGrowthGlobal − NFT 快照值) × NFT 流动性 / Q128
+    ///      4. 本金 + 手续费 合并记入 tokensOwed，等待 collect 提取
     function _burnPosition(
         uint256 positionId
     ) private returns (uint256 amount0, uint256 amount1) {
         PositionInfo storage position = positions[positionId];
-        // 通过 isAuthorizedForToken 检查 positionId 是否有权限
-        // 移除流动性，但是 token 还是保留在 pool 中，需要再调用 collect 方法才能取回 token
-        // 通过 positionId 获取对应 LP 的流动性
         uint128 _liquidity = position.liquidity;
-        // 调用 Pool 的方法给 LP 退流动性
         address _pool = poolManager.getPool(
             position.token0,
             position.token1,
             position.index
         );
         IPool pool = IPool(_pool);
+
+        // Pool.burn → Pool._modifyPosition：结算聚合手续费、减少聚合流动性、累加 burn 本金到 Pool.tokensOwed
+        // 返回的 amount0/amount1 仅为 burn 退还的本金，不含手续费
         (amount0, amount1) = pool.burn(_liquidity);
 
-        // 计算这部分流动性产生的手续费
+        // Pool._modifyPosition 已将 feeGrowthLast 推进到 feeGrowthGlobal，读取作为当前快照
         (
             ,
             uint256 feeGrowthInside0LastX128,
@@ -218,6 +224,9 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
 
         ) = pool.getPosition(address(this));
 
+        // tokensOwed = burn 退还本金 + 该 NFT 自创建/上次更新以来累积的手续费
+        // 手续费公式：(当前 feeGrowthGlobal − NFT 上次快照值) × NFT 流动性 / Q128
+        // 注意：此时 position.liquidity 尚未清零（第 249 行才清零），所以这里读到的是正确的原始值
         position.tokensOwed0 +=
             uint128(amount0) +
             uint128(
@@ -240,7 +249,7 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
                 )
             );
 
-        // 更新 position 的信息
+        // 推进快照并清零流动性，后续通过 collect 提取 tokensOwed
         position.feeGrowthInside0LastX128 = feeGrowthInside0LastX128;
         position.feeGrowthInside1LastX128 = feeGrowthInside1LastX128;
         position.liquidity = 0;
@@ -263,12 +272,13 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         return _collectPosition(positionId, recipient);
     }
 
+    /// @dev 从 Pool 的 tokensOwed 中提取该 NFT 记录的待领代币（本金 + 手续费），转给 recipient。
+    ///      Pool.collect 返回实际转出量（取 min(requested, pool_tokensOwed)）。
+    ///      若该头寸流动性已为 0（已 burn），提取后销毁 NFT。
     function _collectPosition(
         uint256 positionId,
         address recipient
     ) private returns (uint256 amount0, uint256 amount1) {
-        // 通过 isAuthorizedForToken 检查 positionId 是否有权限
-        // 调用 Pool 的方法给 LP 退流动性
         PositionInfo storage position = positions[positionId];
         address _pool = poolManager.getPool(
             position.token0,
@@ -276,16 +286,17 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             position.index
         );
         IPool pool = IPool(_pool);
+        // Pool.collect 从 Pool 聚合 tokensOwed 中扣减并转账给 recipient
         (amount0, amount1) = pool.collect(
             recipient,
             position.tokensOwed0,
             position.tokensOwed1
         );
 
-        // position 已经彻底没用了，销毁
         position.tokensOwed0 = 0;
         position.tokensOwed1 = 0;
 
+        // 流动性已为 0 且代币已领取 → 该 NFT 无存在意义，销毁
         if (position.liquidity == 0) {
             _burn(positionId);
         }
@@ -355,6 +366,11 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         revert("Pool index not found");
     }
 
+    /// @dev 执行铸造新头寸的核心逻辑：
+    ///      1. 根据期望数量计算 liquidity
+    ///      2. 调用 Pool.mint 注入流动性（Pool 通过 mintCallback 回调拉取代币）
+    ///      3. 铸造 ERC721 NFT 给 recipient
+    ///      4. 记录 feeGrowthLast 快照，作为未来手续费结算的基准
     function _mintPosition(
         MintParams memory params,
         address payer,
@@ -375,6 +391,7 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
         );
         IPool pool = IPool(_pool);
 
+        // 根据期望的 amount0/amount1 和当前价格、区间，反算出能注入的 liquidity 值
         liquidity = LiquidityAmounts.getLiquidityForAmounts(
             pool.sqrtPriceX96(),
             TickMath.getSqrtPriceAtTick(pool.tickLower()),
@@ -383,6 +400,7 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             params.amount1Desired
         );
 
+        // data 传给 Pool，Pool 在 mintCallback 中解码以从 payer 拉取代币
         bytes memory data = abi.encode(
             params.token0,
             params.token1,
@@ -391,10 +409,14 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             useNativeEth
         );
 
+        // Pool.mint 内部调用 _modifyPosition（结算已有头寸的手续费、增加 liquidity），
+        // 然后回调 mintCallback 从 payer 转入代币
         (amount0, amount1) = pool.mint(address(this), liquidity, data);
 
         _mint(params.recipient, (positionId = _nextId++));
 
+        // 读取 Pool 聚合 position 当前的 feeGrowthLast（刚被 _modifyPosition 更新为 feeGrowthGlobal）
+        // 作为新 NFT 的手续费基准——此 NFT 只能领取从此刻之后产生的手续费
         (
             ,
             uint256 feeGrowthInside0LastX128,
@@ -419,6 +441,7 @@ contract PositionManager is IPositionManager, ERC721, Multicall {
             feeGrowthInside1LastX128: feeGrowthInside1LastX128
         });
 
+        // 若用户通过 ETH 支付 WETH 侧，退还未使用的 ETH 余额
         if (useNativeEth && address(this).balance > 0) {
             TransferHelper.safeTransferETH(payer, address(this).balance);
         }

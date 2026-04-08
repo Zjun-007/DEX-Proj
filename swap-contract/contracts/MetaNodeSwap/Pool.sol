@@ -44,8 +44,11 @@ contract Pool is IPool {
     uint128 public override liquidity;
 
     /// @inheritdoc IPool
+    /// @dev 全局每单位流动性累积的 token0 手续费，Q128 定点数。
+    ///      每次 swap 时按 feeAmount * Q128 / liquidity 递增；LP 的实际手续费 = (当前值 − 快照值) × 自身流动性 / Q128。
     uint256 public override feeGrowthGlobal0X128;
     /// @inheritdoc IPool
+    /// @dev 与 feeGrowthGlobal0X128 对称，追踪 token1 侧的手续费增长。
     uint256 public override feeGrowthGlobal1X128;
 
     struct Position {
@@ -118,12 +121,13 @@ contract Pool is IPool {
         int128 liquidityDelta;
     }
 
+    /// @dev 修改指定 position 的流动性，同时结算该 position 自上次快照以来累积的手续费。
+    ///      mint 和 burn 都通过此函数：liquidityDelta > 0 为加流动性，< 0 为减流动性。
     function _modifyPosition(
         ModifyPositionParams memory params
     ) private returns (int256 amount0, int256 amount1) {
-        // 通过新增的流动性计算 amount0 和 amount1
-        // 参考 UniswapV3 的代码
-
+        // 根据 liquidityDelta 和当前价格，计算本次操作需要/退还的 token0 与 token1 数量。
+        // liquidityDelta > 0 时结果为正（需要转入），< 0 时结果为负（应退还）。
         amount0 = SqrtPriceMath.getAmount0Delta(
             sqrtPriceX96,
             TickMath.getSqrtPriceAtTick(tickUpper),
@@ -137,7 +141,12 @@ contract Pool is IPool {
         );
         Position storage position = positions[params.owner];
 
-        // 提取手续费，计算从上一次提取到当前的手续费
+        // ────────── 手续费结算 ──────────
+        // 核心公式：fee = (feeGrowthGlobal − feeGrowthLast) × liquidity / Q128
+        //   - feeGrowthGlobal：全局每单位流动性累积手续费（Q128 定点数，每次 swap 时递增）
+        //   - feeGrowthLast：该 position 上次快照时的 feeGrowthGlobal 值
+        //   - 差值即为自上次快照以来「每单位流动性」新增的手续费
+        //   - 乘以该 position 的 liquidity 得到绝对数量，再除以 Q128 还原定点数
         uint128 tokensOwed0 = uint128(
             FullMath.mulDiv(
                 feeGrowthGlobal0X128 - position.feeGrowthInside0LastX128,
@@ -153,17 +162,16 @@ contract Pool is IPool {
             )
         );
 
-        // 更新提取手续费的记录，同步到当前最新的 feeGrowthGlobal0X128，代表都提取完了
+        // 快照推进：将 feeGrowthLast 更新到当前全局值，表示截至此刻的手续费已全部结算
         position.feeGrowthInside0LastX128 = feeGrowthGlobal0X128;
         position.feeGrowthInside1LastX128 = feeGrowthGlobal1X128;
-        // 把可以提取的手续费记录到 tokensOwed0 和 tokensOwed1 中
-        // LP 可以通过 collect 来最终提取到用户自己账户上
+        // 将结算出的手续费累加到 tokensOwed，LP 后续通过 collect 提取
         if (tokensOwed0 > 0 || tokensOwed1 > 0) {
             position.tokensOwed0 += tokensOwed0;
             position.tokensOwed1 += tokensOwed1;
         }
 
-        // 修改 liquidity
+        // 更新池子总流动性与该 position 的流动性
         liquidity = LiquidityMath.addDelta(liquidity, params.liquidityDelta);
         position.liquidity = LiquidityMath.addDelta(
             position.liquidity,
@@ -276,17 +284,18 @@ contract Pool is IPool {
             amount <= positions[msg.sender].liquidity,
             "Burn amount exceeds liquidity"
         );
-        // 修改 positions 中的信息
+        // _modifyPosition 内部先结算手续费（写入 tokensOwed），再减少 liquidity
         (int256 amount0Int, int256 amount1Int) = _modifyPosition(
             ModifyPositionParams({
                 owner: msg.sender,
                 liquidityDelta: -int128(amount)
             })
         );
-        // 获取燃烧后的 amount0 和 amount1
+        // liquidityDelta 为负 → amount0Int/amount1Int 为负 → 取反得到应退还的代币数量
         amount0 = uint256(-amount0Int);
         amount1 = uint256(-amount1Int);
 
+        // 将 burn 退还的本金也记入 tokensOwed（与手续费合并），统一通过 collect 提取
         if (amount0 > 0 || amount1 > 0) {
             (
                 positions[msg.sender].tokensOwed0,
@@ -300,21 +309,21 @@ contract Pool is IPool {
         emit Burn(msg.sender, amount, amount0, amount1);
     }
 
-    // 交易中需要临时存储的变量
+    /// @dev swap 过程中的临时状态，用于在计算完成后一次性写回存储。
     struct SwapState {
-        // the amount remaining to be swapped in/out of the input/output asset
+        /// 剩余待交换的数量（exactInput 时为正数递减，exactOutput 时为负数递增，归零表示完成）
         int256 amountSpecifiedRemaining;
-        // the amount already swapped out/in of the output/input asset
+        /// 已计算出的对手方代币数量（exactInput 时为负的输出量，exactOutput 时为正的输入量）
         int256 amountCalculated;
-        // current sqrt(price)
+        /// 当前计算中的 sqrt(price)，swap 结束后写回存储
         uint160 sqrtPriceX96;
-        // the global fee growth of the input token
+        /// 输入侧代币的 feeGrowthGlobal 快照（zeroForOne 取 feeGrowthGlobal0，否则取 feeGrowthGlobal1）
         uint256 feeGrowthGlobalX128;
-        // 该交易中用户转入的 token0 的数量
+        /// 本次 swap 中用户实际转入的输入代币数量（不含手续费）
         uint256 amountIn;
-        // 该交易中用户转出的 token1 的数量
+        /// 本次 swap 中用户实际获得的输出代币数量
         uint256 amountOut;
-        // 该交易中的手续费，如果 zeroForOne 是 ture，则是用户转入 token0，单位是 token0 的数量，反正是 token1 的数量
+        /// 本次 swap 收取的手续费（单位为输入侧代币：zeroForOne 时为 token0，否则为 token1）
         uint256 feeAmount;
     }
 
@@ -335,8 +344,9 @@ contract Pool is IPool {
     ) external override returns (int256 amount0, int256 amount1) {
         require(amountSpecified != 0, "AS");
 
-        // zeroForOne: 如果从 token0 交换 token1 则为 true，从 token1 交换 token0 则为 false
-        // 判断当前价格是否满足交易的条件
+        // ────────── 1. 价格限制校验 ──────────
+        // zeroForOne = true：用 token0 换 token1，价格下行，sqrtPriceLimitX96 必须 < 当前价格且 > MIN
+        // zeroForOne = false：用 token1 换 token0，价格上行，sqrtPriceLimitX96 必须 > 当前价格且 < MAX
         require(
             zeroForOne
                 ? sqrtPriceLimitX96 < sqrtPriceX96 &&
@@ -346,13 +356,16 @@ contract Pool is IPool {
             "SPL"
         );
 
-        // amountSpecified 大于 0 代表用户指定了 token0 的数量，小于 0 代表用户指定了 token1 的数量
+        // exactInput = true：用户指定输入量（amountSpecified > 0），计算输出
+        // exactInput = false：用户指定输出量（amountSpecified < 0），计算输入
         bool exactInput = amountSpecified > 0;
 
+        // ────────── 2. 初始化 swap 临时状态 ──────────
         SwapState memory state = SwapState({
             amountSpecifiedRemaining: amountSpecified,
             amountCalculated: 0,
             sqrtPriceX96: sqrtPriceX96,
+            // 取输入侧代币的 feeGrowthGlobal 快照，swap 结束后写回
             feeGrowthGlobalX128: zeroForOne
                 ? feeGrowthGlobal0X128
                 : feeGrowthGlobal1X128,
@@ -361,15 +374,16 @@ contract Pool is IPool {
             feeAmount: 0
         });
 
-        // 计算交易的上下限，基于 tick 计算价格
+        // ────────── 3. 确定价格边界 ──────────
         uint160 sqrtPriceX96Lower = TickMath.getSqrtPriceAtTick(tickLower);
         uint160 sqrtPriceX96Upper = TickMath.getSqrtPriceAtTick(tickUpper);
-        // 计算用户交易价格的限制，如果是 zeroForOne 是 true，说明用户会换入 token0，会压低 token0 的价格（也就是池子的价格），所以要限制最低价格不能超过 sqrtPriceX96Lower
+        // 池子本身的价格边界：zeroForOne 时价格下行不能低于 tickLower，反之不能高于 tickUpper
         uint160 sqrtPriceX96PoolLimit = zeroForOne
             ? sqrtPriceX96Lower
             : sqrtPriceX96Upper;
 
-        // 计算交易的具体数值
+        // ────────── 4. 计算 swap 具体数值 ──────────
+        // 取用户限价 sqrtPriceLimitX96 和池子边界 sqrtPriceX96PoolLimit 中更保守的一个作为目标价格
         (
             state.sqrtPriceX96,
             state.amountIn,
@@ -389,38 +403,47 @@ contract Pool is IPool {
             fee
         );
 
-        // 更新新的价格
+        // ────────── 5. 更新池子价格 ──────────
         sqrtPriceX96 = state.sqrtPriceX96;
         tick = TickMath.getTickAtSqrtPrice(state.sqrtPriceX96);
 
-        // 计算手续费
+        // ────────── 6. 累积手续费到全局 feeGrowthGlobal ──────────
+        // 公式：feeGrowthGlobal += feeAmount × Q128 / liquidity
+        // 含义：将本次收取的手续费（feeAmount）均摊到每单位流动性上（Q128 定点数表示）
+        // LP 领取手续费时用 (feeGrowthGlobal − feeGrowthLast) × 自身liquidity / Q128 反算出应得数量
         state.feeGrowthGlobalX128 += FullMath.mulDiv(
             state.feeAmount,
             FixedPoint128.Q128,
             liquidity
         );
 
-        // 更新手续费相关信息
+        // 将计算结果写回对应侧的全局存储
         if (zeroForOne) {
             feeGrowthGlobal0X128 = state.feeGrowthGlobalX128;
         } else {
             feeGrowthGlobal1X128 = state.feeGrowthGlobalX128;
         }
 
-        // 计算交易后用户手里的 token0 和 token1 的数量
+        // ────────── 7. 结算 amountSpecifiedRemaining 和 amountCalculated ──────────
         if (exactInput) {
+            // 精确输入：从剩余输入中扣减已消耗量（amountIn + feeAmount）
             state.amountSpecifiedRemaining -= (state.amountIn + state.feeAmount)
                 .toInt256();
+            // amountCalculated 累减输出量（用负数表示流出）
             state.amountCalculated = state.amountCalculated.sub(
                 state.amountOut.toInt256()
             );
         } else {
+            // 精确输出：从剩余输出需求中累加已满足的输出量
             state.amountSpecifiedRemaining += state.amountOut.toInt256();
+            // amountCalculated 累加用户需付的输入量（amountIn + fee）
             state.amountCalculated = state.amountCalculated.add(
                 (state.amountIn + state.feeAmount).toInt256()
             );
         }
 
+        // ────────── 8. 推导最终的 amount0 / amount1 ──────────
+        // 规则：正值 = Pool 净流入（用户付出），负值 = Pool 净流出（用户收到）
         (amount0, amount1) = zeroForOne == exactInput
             ? (
                 amountSpecified - state.amountSpecifiedRemaining,
@@ -431,13 +454,14 @@ contract Pool is IPool {
                 amountSpecified - state.amountSpecifiedRemaining
             );
 
+        // ────────── 9. 执行代币转移 ──────────
         if (zeroForOne) {
-            // callback 中需要给 Pool 转入 token
+            // 用户付 token0：通过回调从用户拉取 token0，校验余额增加
             uint256 balance0Before = balance0();
             ISwapCallback(msg.sender).swapCallback(amount0, amount1, data);
             require(balance0Before.add(uint256(amount0)) <= balance0(), "IIA");
 
-            // 转 Token 给用户
+            // Pool 付 token1 给用户
             if (amount1 < 0)
                 TransferHelper.safeTransfer(
                     token1,
@@ -445,12 +469,12 @@ contract Pool is IPool {
                     uint256(-amount1)
                 );
         } else {
-            // callback 中需要给 Pool 转入 token
+            // 用户付 token1：通过回调从用户拉取 token1，校验余额增加
             uint256 balance1Before = balance1();
             ISwapCallback(msg.sender).swapCallback(amount0, amount1, data);
             require(balance1Before.add(uint256(amount1)) <= balance1(), "IIA");
 
-            // 转 Token 给用户
+            // Pool 付 token0 给用户
             if (amount0 < 0)
                 TransferHelper.safeTransfer(
                     token0,

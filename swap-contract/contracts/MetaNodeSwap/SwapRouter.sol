@@ -170,6 +170,9 @@ contract SwapRouter is ISwapRouter, Multicall {
         }
     }
 
+    /// @dev 在单个池子中执行一次 swap。
+    ///      通过 swapInPool（external self-call）调用 Pool.swap，内部 try/catch 捕获 revert 用于 quote 场景。
+    ///      data 中编码 (tokenIn, tokenOut, index, payer)，Pool 回调 swapCallback 时解码并完成代币转入。
     function _swapSingle(
         address tokenIn,
         address tokenOut,
@@ -201,14 +204,14 @@ contract SwapRouter is ISwapRouter, Multicall {
     function exactInput(
         ExactInputParams calldata params
     ) external payable override returns (uint256 amountOut) {
-        // 记录确定的输入 token 的 amount
         uint256 amountIn = params.amountIn;
 
-        // 根据 tokenIn 和 tokenOut 的大小关系，确定是从 token0 到 token1 还是从 token1 到 token0
+        // 根据地址大小确定方向：地址小的是 token0，大的是 token1
         bool zeroForOne = params.tokenIn < params.tokenOut;
         address payer = _resolvePayer(params.tokenIn, params.recipient);
 
-        // 遍历指定的每一个 pool
+        // 按 indexPath 依次在多个同币对池子中执行 swap，将剩余输入量逐步消耗
+        // 每个 index 对应同一代币对的不同池子（可能有不同手续费率或价格区间）
         for (uint256 i = 0; i < params.indexPath.length; i++) {
             (int256 amount0, int256 amount1) = _swapSingle(
                 params.tokenIn,
@@ -221,23 +224,21 @@ contract SwapRouter is ISwapRouter, Multicall {
                 payer
             );
 
-            // 更新 amountIn 和 amountOut
+            // amount0/amount1 正值=Pool 流入，负值=Pool 流出
+            // zeroForOne 时：amount0 为用户付出的输入量，-amount1 为用户获得的输出量
             amountIn -= uint256(zeroForOne ? amount0 : amount1);
             amountOut += uint256(zeroForOne ? -amount1 : -amount0);
 
-            // 如果 amountIn 为 0，表示交换完成，跳出循环
             if (amountIn == 0) {
                 break;
             }
         }
 
-        // 如果交换到的 amountOut 小于指定的最少数量 amountOutMinimum，则抛出错误
+        // 滑点保护：输出量不得低于用户设定的最小值
         require(amountOut >= params.amountOutMinimum, "Slippage exceeded");
 
-        // 发送 Swap 事件
         emit Swap(msg.sender, zeroForOne, params.amountIn, amountIn, amountOut);
 
-        // 返回 amountOut
         return amountOut;
     }
 
@@ -247,14 +248,13 @@ contract SwapRouter is ISwapRouter, Multicall {
     function exactOutput(
         ExactOutputParams calldata params
     ) external payable override returns (uint256 amountIn) {
-        // 记录确定的输出 token 的 amount
         uint256 amountOut = params.amountOut;
 
-        // 根据 tokenIn 和 tokenOut 的大小关系，确定是从 token0 到 token1 还是从 token1 到 token0
         bool zeroForOne = params.tokenIn < params.tokenOut;
         address payer = _resolvePayer(params.tokenIn, params.recipient);
 
-        // 遍历指定的每一个 pool
+        // 按 indexPath 依次在多个池子中执行 swap，将剩余输出需求逐步满足
+        // amountSpecified 传负值表示精确输出模式
         for (uint256 i = 0; i < params.indexPath.length; i++) {
             (int256 amount0, int256 amount1) = _swapSingle(
                 params.tokenIn,
@@ -267,20 +267,18 @@ contract SwapRouter is ISwapRouter, Multicall {
                 payer
             );
 
-            // 更新 amountOut 和 amountIn
+            // 扣减已满足的输出量，累加实际消耗的输入量（含手续费）
             amountOut -= uint256(zeroForOne ? -amount1 : -amount0);
             amountIn += uint256(zeroForOne ? amount0 : amount1);
 
-            // 如果 amountOut 为 0，表示交换完成，跳出循环
             if (amountOut == 0) {
                 break;
             }
         }
 
-        // 如果交换到指定数量 tokenOut 消耗的 tokenIn 数量超过指定的最大值，报错
+        // 滑点保护：实际输入量不得超过用户设定的最大值
         require(amountIn <= params.amountInMaximum, "Slippage exceeded");
 
-        // 发射 Swap 事件
         emit Swap(
             msg.sender,
             zeroForOne,
@@ -289,7 +287,6 @@ contract SwapRouter is ISwapRouter, Multicall {
             amountIn
         );
 
-        // 返回交换后的 amountIn
         return amountIn;
     }
 
@@ -333,25 +330,29 @@ contract SwapRouter is ISwapRouter, Multicall {
             );
     }
 
-    /// @notice Pool.swap 的回调：从 data 解码 tokenIn、tokenOut、index、payer；若 payer 为 0 则视为报价请求，revert 携带 (amount0Delta, amount1Delta)；否则从 payer 向池子转入应付的输入代币。
+    /// @notice Pool.swap 的回调，由 Pool 在 swap 过程中调用，用于从用户处收取输入代币。
+    /// @dev 支付逻辑按优先级：
+    ///      1. payer == address(0) → quote 模式，直接 revert 携带 (amount0, amount1) 供链下解析
+    ///      2. payer == Router → 从 Router 自身余额支付（multicall 中先 wrapETH 的场景）
+    ///      3. tokenIn 为 WETH9 且 Router 持有足够 ETH → 即时 wrap 后支付
+    ///      4. 普通 ERC20 → 从 payer 调用 transferFrom 拉取到 Pool
     function swapCallback(
         int256 amount0Delta,
         int256 amount1Delta,
         bytes calldata data
     ) external override {
-        // transfer token
         (address tokenIn, address tokenOut, uint32 index, address payer) = abi
             .decode(data, (address, address, uint32, address));
         address _pool = poolManager.getPool(tokenIn, tokenOut, index);
 
-        // 检查 callback 的合约地址是否是 Pool
         require(_pool == msg.sender, "Invalid callback caller");
 
+        // amount0Delta/amount1Delta 正值表示 Pool 需要收取的代币
         uint256 amountToPay = amount0Delta > 0
             ? uint256(amount0Delta)
             : uint256(amount1Delta);
-        // payer 是 address(0)，这是一个用于预估 token 的请求（quoteExactInput or quoteExactOutput）
-        // 参考代码 https://github.com/Uniswap/v3-periphery/blob/main/contracts/lens/Quoter.sol#L38
+
+        // ── quote 模式：payer = address(0)，不实际转账，revert 携带结果供调用方 try/catch 解析
         if (payer == address(0)) {
             assembly {
                 let ptr := mload(0x40)
@@ -365,20 +366,20 @@ contract SwapRouter is ISwapRouter, Multicall {
             return;
         }
 
-        // 若 payer 为 Router，则从 Router 当前余额中支付（用于 wrapETH -> swap 组合路径）。
+        // ── Router 自身支付（multicall 中先调用 wrapETH 将 ETH → WETH 存入 Router）
         if (payer == address(this)) {
             TransferHelper.safeTransfer(tokenIn, _pool, amountToPay);
             return;
         }
 
-        // 若支付 token 为 WETH9 且 Router 当前持有 ETH，可在回调内即时包装后支付。
+        // ── ETH 即时包装：Router 持有 ETH 且输入侧为 WETH9
         if (tokenIn == WETH9 && address(this).balance >= amountToPay) {
             IWETH9(WETH9).deposit{value: amountToPay}();
             TransferHelper.safeTransfer(tokenIn, _pool, amountToPay);
             return;
         }
 
-        // 普通 ERC20 支付路径：从 payer 拉取 tokenIn 到池子。
+        // ── 普通 ERC20：从用户（payer）拉取 tokenIn 到 Pool（需用户提前 approve Router）
         TransferHelper.safeTransferFrom(tokenIn, payer, _pool, amountToPay);
     }
 }
